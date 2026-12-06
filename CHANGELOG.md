@@ -30,6 +30,11 @@ This update adds experimental **HelixSR** support and offers **FSR 4.1.2 SDK bui
 - Reduced repeated directory enumeration, hashing and regex compilation across scanners and analyzers.
 - The Extras version list is refetched once per launch when a variant is missing from the cache.
 
+##### New Contributors
+
+- @pepe-god made their first contribution with HelixSR support, the services performance and stability pass, the XeSS MFG unlock and XeSS Frame Generation fixes, and the Linux font fix.
+- @DaveJV made their first contribution by offering FSR 4.1.2 SDK builds as INT8 swaps.
+
 #### [1.0.8] ####
 
 # What’s Changed
