@@ -1,8 +1,8 @@
-#### [Unreleased] ####
+#### [1.0.9] ####
 
 # What’s Changed
 
-Services layer performance and stability pass (P0–P4): thread-safe caches and lifecycle fixes, GPU detection caching, async/atomic persistence, reduced repeated directory enumeration and hashing, and maintainability refactors. Also fixes XeSS Frame Generation not appearing when OptiScaler bundles the XeSS runtime, and XeSS MFG unlock (XeFGUnlock.asi) not loading because `LoadAsiPlugins` was written outside the `[Plugins]` section. Epic Games scanning now detects games installed with the new Epic Games Launcher (Early Preview). Updating or uninstalling OptiScaler no longer wipes other mods from the game's `plugins` folder.
+This update adds experimental **HelixSR** support and offers **FSR 4.1.2 SDK builds** as INT8 swaps for RX 6000 and RX 7000. **XeSS MFG unlock** now loads, and **XeSS Frame Generation** is offered with OptiScaler's bundled runtime. Games from the **new Epic Games Launcher** are now detected. Updating or uninstalling OptiScaler no longer **wipes other mods** from the game's `plugins` folder. It also includes a services performance and stability pass and a Linux font fix.
 
 # Changelog
 
@@ -13,6 +13,14 @@ Services layer performance and stability pass (P0–P4): thread-safe caches and 
 - Restored alphabetical ordering of scanned games (regression from the throughput pass).
 - Fixed Epic Games scanning not finding games installed with the new Epic Games Launcher (Early Preview), which no longer writes the legacy `.item` manifests. Games from both launchers are now detected, with their titles and covers.
 - Fixed updating, uninstalling or force-cleaning OptiScaler deleting the game's whole `plugins` folder, which wiped other mods living there (e.g. Cyberpunk 2077's Cyber Engine Tweaks and its mods). Only the `.asi` plugins installed by the client are removed now, and the folder only when it ends up empty.
+- Fixed text on Linux falling back to a system font instead of the bundled Inter font (#121).
+- Fixed Quick Install's "Latest version available" picking the newest FSR 4 swap across both variants. It now resolves within the variant it was saved from.
+- Fixed saving Default Versions clearing the FSR 4 default while its list showed "No Versions Available".
+
+### New
+
+- **HelixSR (experimental)**: install HelixSR from the Experimental zone, with version selection and the anti-cheat check. Game files it overwrites are backed up and restored on uninstall. A warning is shown when `helixsr.dll` has no DLSS network. RenoDX and Spoofing are locked while HelixSR is selected.
+- **FSR 4.1.2 SDK builds as INT8 swaps** for RX 6000 and RX 7000, without the `amdxc64` companion. Automatic picks only choose them on RDNA3/RDNA4 and RX 6000.
 
 ### Improvements
 
@@ -20,6 +28,7 @@ Services layer performance and stability pass (P0–P4): thread-safe caches and 
 - Cached GPU detection results and batched nvidia-smi queries on Linux; projected WMI columns and cached registry VRAM on Windows.
 - Atomic, locked persistence for game data; cached sentinel/no-icon markers.
 - Reduced repeated directory enumeration, hashing and regex compilation across scanners and analyzers.
+- The Extras version list is refetched once per launch when a variant is missing from the cache.
 
 #### [1.0.8] ####
 
