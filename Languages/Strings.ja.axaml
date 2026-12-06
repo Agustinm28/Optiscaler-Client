@@ -798,11 +798,11 @@
 
     <!-- Welcome popup -->
     <x:String x:Key="TxtWelcomeChangelogTitle">変更履歴</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew1">• 新機能：アプリ全体のデザインを刷新。新規ユーザー向けのクイックツアーと、改善されたヘルプを追加。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew2">• 新機能：インストール前のアンチチートの警告、インストール後の設定チェック、管理画面での実際に使用中の FSR バージョン表示。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew3">• 改善：フレーム生成の「自動」で x6 まで選択可能に。AMD 向け DLSS Neural Rendering の設定がより簡単に。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew4">• 修正：再インストール時にゲーム本来の FidelityFX DLL が削除されることがある問題、Steam Deck と Radeon AI PRO R9700 に誤った FSR 4 バージョンが適用される問題。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew5">• …その他多数の修正と改善。完全な変更履歴は GitHub をご覧ください。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew1">• 新機能：HelixSR の実験的サポート。RX 6000 と RX 7000 向けに FSR 4.1.2 SDK ビルドを INT8 スワップとして提供。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew2">• 新機能：新しい Epic Games Launcher でインストールしたゲームを、タイトルとカバー付きで検出できるように。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew3">• 修正：XeSS MFG のロック解除（XeFGUnlock）が読み込まれるように。OptiScaler 同梱のランタイムでも XeSS フレーム生成を選択可能に。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew4">• 修正：OptiScaler の更新・アンインストール時に、ゲームの plugins フォルダーにある他の MOD（Cyber Engine Tweaks など）が削除されなくなりました。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew5">• …その他多数の修正とパフォーマンス改善。完全な変更履歴は GitHub をご覧ください。</x:String>
     <x:String x:Key="TxtWelcomeChangelogContent">このバージョンの変更点と新機能の完全なリストはGitHubで確認できます。</x:String>
     <x:String x:Key="TxtWelcomeChangelogLink">&#x2197; GitHubで変更履歴を見る</x:String>
     <x:String x:Key="TxtWelcomeGuideTitle">はじめに</x:String>

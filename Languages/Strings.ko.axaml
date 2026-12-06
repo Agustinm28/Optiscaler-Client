@@ -1084,11 +1084,11 @@
     <x:String x:Key="TxtUpscalingQualityApplyError">업스케일링 품질 설정을 적용할 수 없습니다:</x:String>
     <x:String x:Key="TxtUpscalingQualityCustomDescription">출력 해상도로부터 내부 입력 해상도를 계산할 때 사용할 배율을 선택하세요.</x:String>
     <x:String x:Key="TxtUpscalingQualityCustomTitle">사용자 지정 업스케일링 품질</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew1">• 새 기능: 앱 전체 디자인 개편, 신규 사용자를 위한 빠른 둘러보기, 개선된 도움말 섹션.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew2">• 새 기능: 설치 전 안티치트 경고, 설치 후 설정 확인, 관리 화면에 실제 사용 중인 FSR 버전 표시.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew3">• 개선: 프레임 생성 자동 모드가 이제 x6까지 지원되며, AMD용 DLSS Neural Rendering 설정이 더 쉬워졌습니다.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew4">• 수정: 재설치 시 게임 자체 FidelityFX DLL이 삭제될 수 있던 문제, Steam Deck 및 Radeon AI PRO R9700에 잘못된 FSR 4 버전이 적용되던 문제.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew5">• …그 밖에도 많은 수정과 개선이 있습니다. 전체 변경 내역은 GitHub에서 확인하세요.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew1">• 새 기능: HelixSR 실험적 지원, RX 6000 및 RX 7000용 INT8 교체로 FSR 4.1.2 SDK 빌드 제공.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew2">• 새 기능: 새 Epic Games Launcher로 설치한 게임을 제목과 표지와 함께 감지합니다.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew3">• 수정: XeSS MFG 잠금 해제(XeFGUnlock)가 이제 로드되며, OptiScaler에 포함된 런타임으로도 XeSS 프레임 생성을 사용할 수 있습니다.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew4">• 수정: OptiScaler를 업데이트하거나 제거해도 게임의 plugins 폴더에 있는 다른 모드(예: Cyber Engine Tweaks)가 더 이상 삭제되지 않습니다.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew5">• …그 밖에도 많은 수정과 성능 개선이 있습니다. 전체 변경 내역은 GitHub에서 확인하세요.</x:String>
     <x:String x:Key="TxtViewIniRestoreAll">Restore values</x:String>
     <x:String x:Key="TxtViewIniRestoreRowTooltip">Restore original value</x:String>
     <x:String x:Key="TxtViewIniSavePlaceholder">Save</x:String>

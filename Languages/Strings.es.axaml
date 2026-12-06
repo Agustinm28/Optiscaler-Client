@@ -1090,11 +1090,11 @@ Esta versión no está disponible para descarga. Verificá tu conexión a intern
     <x:String x:Key="TxtCompatSidebarWikiFgInputs">Entradas de FG</x:String>
     <x:String x:Key="TxtCompatSidebarWikiFilename">Método de inyección</x:String>
     <x:String x:Key="TxtCompatSidebarWikiKnownIssues">⚠ {0} problema(s) conocido(s) reportado(s) — consulta la página wiki para más detalles.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew1">• Nuevo: Renovación visual de toda la app, un tour rápido para nuevos usuarios y una sección de Ayuda mejorada.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew2">• Nuevo: Avisos de anti-cheat antes de instalar, verificación de ajustes tras instalar, y la versión de FSR en uso visible en Gestionar.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew3">• Mejorado: Frame Generation en Auto ahora llega hasta x6, y DLSS Neural Rendering para AMD es más simple de configurar.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew4">• Corregido: Reinstalar podía borrar las DLL de FidelityFX propias del juego, y Steam Deck y Radeon AI PRO R9700 recibían la versión equivocada de FSR 4.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew5">• …y muchas correcciones y mejoras más. Mirá el changelog completo en GitHub.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew1">• Nuevo: Soporte experimental para HelixSR, y las builds del SDK de FSR 4.1.2 como swaps INT8 para RX 6000 y RX 7000.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew2">• Nuevo: Ahora se detectan los juegos instalados con el nuevo Epic Games Launcher, con sus títulos y portadas.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew3">• Corregido: El desbloqueo de XeSS MFG (XeFGUnlock) ahora se carga, y XeSS Frame Generation se ofrece con el runtime incluido en OptiScaler.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew4">• Corregido: Actualizar o desinstalar OptiScaler ya no borra otros mods de la carpeta plugins del juego (por ejemplo, Cyber Engine Tweaks).</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew5">• …y muchas correcciones y mejoras de rendimiento más. Mirá el changelog completo en GitHub.</x:String>
     <x:String x:Key="TxtViewIniRestoreAll">Restaurar valores</x:String>
     <x:String x:Key="TxtViewIniRestoreRowTooltip">Restaurar valor original</x:String>
     <x:String x:Key="TxtViewIniSavePlaceholder">Guardar</x:String>

@@ -1082,11 +1082,11 @@ Bu sürüm indirilemez. İnternet bağlantınızı kontrol edip daha sonra tekra
     <x:String x:Key="TxtUpscalingQualityApplyError">Upscaling kalite yapılandırması uygulanamadı:</x:String>
     <x:String x:Key="TxtUpscalingQualityCustomDescription">Çıkış çözünürlüğünden dahili giriş çözünürlüğünü hesaplamak için kullanılan böleni seçin.</x:String>
     <x:String x:Key="TxtUpscalingQualityCustomTitle">Özel Upscaling Kalitesi</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew1">• Yeni: Tüm uygulamanın görsel olarak yenilenmesi, yeni kullanıcılar için hızlı tur ve geliştirilmiş Yardım bölümü.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew2">• Yeni: Kurulumdan önce hile koruması uyarıları, kurulum sonrası ayar kontrolü ve Yönet ekranında gerçekten kullanılan FSR sürümü.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew3">• İyileştirildi: Kare Oluşturma Otomatik modu artık x6'ya kadar çıkıyor ve AMD için DLSS Neural Rendering kurulumu daha kolay.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew4">• Düzeltildi: Yeniden kurulum oyunun kendi FidelityFX DLL'lerini silebiliyordu; Steam Deck ve Radeon AI PRO R9700 yanlış FSR 4 sürümünü alıyordu.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew5">• …ve daha birçok düzeltme ve iyileştirme. Tam değişiklik günlüğü GitHub'da.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew1">• Yeni: Deneysel HelixSR desteği ve RX 6000 ile RX 7000 için INT8 takası olarak FSR 4.1.2 SDK derlemeleri.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew2">• Yeni: Yeni Epic Games Launcher ile kurulan oyunlar artık başlıkları ve kapaklarıyla birlikte algılanıyor.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew3">• Düzeltildi: XeSS MFG kilidi (XeFGUnlock) artık yükleniyor ve XeSS Frame Generation, OptiScaler ile gelen runtime ile sunuluyor.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew4">• Düzeltildi: OptiScaler'ı güncellemek veya kaldırmak artık oyunun plugins klasöründeki diğer modları silmiyor (ör. Cyber Engine Tweaks).</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew5">• …ve daha birçok düzeltme ve performans iyileştirmesi. Tam değişiklik günlüğü GitHub'da.</x:String>
     <x:String x:Key="TxtViewIniRestoreAll">Restore values</x:String>
     <x:String x:Key="TxtViewIniRestoreRowTooltip">Restore original value</x:String>
     <x:String x:Key="TxtViewIniSavePlaceholder">Save</x:String>

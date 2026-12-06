@@ -1088,11 +1088,11 @@ Diese Version steht nicht zum Herunterladen zur Verfügung. Überprüfen Sie Ihr
     <x:String x:Key="TxtOptiScalerLbl">OptiScaler</x:String>
     <x:String x:Key="TxtSoftwareRenderingNoticeMessage">Das Programm wurde aufgrund mehrfacher wiederkehrender Abstürze in den Software-Rendering-Modus versetzt.&#x0a;&#x0a;Du kannst in den Einstellungen zum Hardware-Rendering (empfohlen) zurückkehren.</x:String>
     <x:String x:Key="TxtSoftwareRenderingNoticeTitle">Render-Modus geändert</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew1">• Neu: Komplett überarbeitetes Design, eine Kurztour für neue Nutzer und ein verbesserter Hilfebereich.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew2">• Neu: Anti-Cheat-Warnungen vor der Installation, eine Prüfung der Einstellungen nach der Installation und die tatsächlich genutzte FSR-Version in der Verwaltung.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew3">• Verbessert: Frame Generation „Auto“ geht jetzt bis x6, und DLSS Neural Rendering für AMD ist einfacher einzurichten.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew4">• Behoben: Eine Neuinstallation konnte spieleigene FidelityFX-DLLs löschen, und Steam Deck sowie Radeon AI PRO R9700 erhielten die falsche FSR-4-Version.</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew5">• …und viele weitere Korrekturen und Verbesserungen. Das vollständige Changelog findest du auf GitHub.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew1">• Neu: Experimentelle Unterstützung für HelixSR sowie FSR-4.1.2-SDK-Builds als INT8-Swaps für RX 6000 und RX 7000.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew2">• Neu: Spiele, die mit dem neuen Epic Games Launcher installiert wurden, werden jetzt samt Titel und Cover erkannt.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew3">• Behoben: Die XeSS-MFG-Freischaltung (XeFGUnlock) wird jetzt geladen, und XeSS Frame Generation wird mit der in OptiScaler enthaltenen Runtime angeboten.</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew4">• Behoben: Das Aktualisieren oder Deinstallieren von OptiScaler löscht keine anderen Mods mehr aus dem plugins-Ordner des Spiels (z. B. Cyber Engine Tweaks).</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew5">• …und viele weitere Korrekturen und Leistungsverbesserungen. Das vollständige Changelog findest du auf GitHub.</x:String>
     <x:String x:Key="TxtViewIniRestoreAll">Restore values</x:String>
     <x:String x:Key="TxtViewIniRestoreRowTooltip">Restore original value</x:String>
     <x:String x:Key="TxtViewIniSavePlaceholder">Save</x:String>

@@ -798,11 +798,11 @@
 
     <!-- Welcome popup -->
     <x:String x:Key="TxtWelcomeChangelogTitle">更新日誌</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew1">• 新增：全應用程式視覺翻新，新增給新使用者的快速導覽，並改進了說明區。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew2">• 新增：安裝前的反作弊警告、安裝後的設定檢查，以及在管理視窗中顯示實際使用的 FSR 版本。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew3">• 改進：畫格生成「自動」模式現在最高支援 x6，AMD 版 DLSS Neural Rendering 設定更簡單。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew4">• 修正：重新安裝可能刪除遊戲本身的 FidelityFX DLL；Steam Deck 與 Radeon AI PRO R9700 取得錯誤的 FSR 4 版本。</x:String>
-    <x:String x:Key="TxtWelcomeWhatsNew5">• ……以及更多修正與改進。完整更新日誌請至 GitHub 查看。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew1">• 新增：HelixSR 實驗性支援，並為 RX 6000 與 RX 7000 提供作為 INT8 替換的 FSR 4.1.2 SDK 版本。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew2">• 新增：現在可偵測透過新版 Epic Games Launcher 安裝的遊戲，並顯示標題與封面。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew3">• 修正：XeSS MFG 解鎖（XeFGUnlock）現在會載入，使用 OptiScaler 內附的執行階段時也會提供 XeSS 畫格生成。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew4">• 修正：更新或解除安裝 OptiScaler 不再刪除遊戲 plugins 資料夾中的其他模組（例如 Cyber Engine Tweaks）。</x:String>
+    <x:String x:Key="TxtWelcomeWhatsNew5">• ……以及更多修正與效能改進。完整更新日誌請至 GitHub 查看。</x:String>
     <x:String x:Key="TxtWelcomeChangelogContent">此版本的完整變更和新功能列表可在 GitHub 上查看。</x:String>
     <x:String x:Key="TxtWelcomeChangelogLink">&#x2197; 在 GitHub 上查看更新日誌</x:String>
     <x:String x:Key="TxtWelcomeGuideTitle">快速入門</x:String>
