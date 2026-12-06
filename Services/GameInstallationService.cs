@@ -54,15 +54,20 @@ namespace OptiscalerClient.Services
             Fsr4Int8DllHelper.LoaderFileName,
             Fsr4Int8DllHelper.FrameGenerationFileName,
             Fsr4Int8DllHelper.DenoiserFileName,
-            // OptiPatcher
-            @"plugins\OptiPatcher.asi"
+            // ASI plugins we install into plugins\ (InstallAsiPlugin, AMD-NR-bridge). Only these files
+            // are ours: plugins\ is shared with other mod loaders (Cyberpunk's CET lives there).
+            // Path.Combine, not "plugins\\...": a literal backslash never matches a file on Linux.
+            Path.Combine("plugins", "OptiPatcher.asi"),
+            Path.Combine("plugins", "XeFGUnlock.asi"),
+            Path.Combine("plugins", AmdNrBridgeService.BridgeAsiFileName)
         };
 
         private static readonly string[] KnownOptiscalerDirectories =
         {
             "D3D12_Optiscaler",
             "Licenses",
-            "plugins",
+            // Not "plugins": other mods share it (Cyberpunk's CET). Our .asi files are removed through
+            // KnownOptiscalerArtifacts, then the folder only if empty (RemovePluginsDirIfEmpty).
             // HelixSR drop-in folders (must be removed on uninstall so no residue remains)
             "HelixSR",
             "HLX-FSR4",
@@ -1955,6 +1960,8 @@ namespace OptiscalerClient.Services
                 }
             }
 
+            RemovePluginsDirIfEmpty(gameDir);
+
             // Clean up runtime-generated files that no game would have
             // (these are created when the game runs with OptiScaler, not during install)
             foreach (var runtimeFile in new[] { "OptiScaler.log", "fakenvapi.log", "fakenvapi.ini", "dlss-enabler.log" })
@@ -2181,6 +2188,29 @@ namespace OptiscalerClient.Services
                     }
                     catch (Exception ex) { DebugWindow.Log($"[Install] Update cleanup: failed to remove known directory '{knownDir}': {ex.Message}"); }
                 }
+            }
+
+            RemovePluginsDirIfEmpty(gameDir, rollbackJournal);
+        }
+
+        /// <summary>
+        /// Removes gameDir\plugins only when nothing is left in it once our own .asi files (see
+        /// KnownOptiscalerArtifacts) are gone. Anything else in there belongs to other mods (e.g.
+        /// Cyberpunk's Cyber Engine Tweaks) and keeps the folder — it used to be deleted wholesale.
+        /// </summary>
+        private static void RemovePluginsDirIfEmpty(string dir, InstallationRollbackJournal? rollbackJournal = null)
+        {
+            foreach (var pluginsDir in ResolveKnownDirectoriesIgnoreCase(dir, "plugins").ToList())
+            {
+                try
+                {
+                    if (IsLink(pluginsDir) || Directory.EnumerateFileSystemEntries(pluginsDir).Any())
+                        continue;
+                    rollbackJournal?.CaptureDirectoryChain(pluginsDir);
+                    Directory.Delete(pluginsDir, recursive: false);
+                    DebugWindow.Log($"[Uninstall] Removed empty plugins directory: {pluginsDir}");
+                }
+                catch (Exception ex) { DebugWindow.Log($"[Uninstall] Could not remove plugins directory '{pluginsDir}': {ex.Message}"); }
             }
         }
 
@@ -2626,6 +2656,8 @@ namespace OptiscalerClient.Services
                         DebugWindow.Log($"[Uninstall][ForceClean] Could not delete directory '{knownDir}': {ex.Message}");
                     }
                 }
+
+                RemovePluginsDirIfEmpty(dir);
 
                 // Remove legacy OptiScalerBackup directory
                 var backupDir = Path.Combine(dir, BackupFolderName);
