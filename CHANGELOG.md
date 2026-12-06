@@ -2,7 +2,7 @@
 
 # What’s Changed
 
-Services layer performance and stability pass (P0–P4): thread-safe caches and lifecycle fixes, GPU detection caching, async/atomic persistence, reduced repeated directory enumeration and hashing, and maintainability refactors. Also fixes XeSS Frame Generation not appearing when OptiScaler bundles the XeSS runtime, and XeSS MFG unlock (XeFGUnlock.asi) not loading because `LoadAsiPlugins` was written outside the `[Plugins]` section.
+Services layer performance and stability pass (P0–P4): thread-safe caches and lifecycle fixes, GPU detection caching, async/atomic persistence, reduced repeated directory enumeration and hashing, and maintainability refactors. Also fixes XeSS Frame Generation not appearing when OptiScaler bundles the XeSS runtime, and XeSS MFG unlock (XeFGUnlock.asi) not loading because `LoadAsiPlugins` was written outside the `[Plugins]` section. Epic Games scanning now detects games installed with the new Epic Games Launcher (Early Preview).
 
 # Changelog
 
@@ -11,6 +11,7 @@ Services layer performance and stability pass (P0–P4): thread-safe caches and 
 - Fixed `LoadAsiPlugins` being written outside the `[Plugins]` section, which prevented `.asi` plugins (including `XeFGUnlock.asi`) from loading — XeSS MFG unlock did not engage.
 - Fixed XeSS Frame Generation output not being offered when `libxess_fg.dll`/`libxell.dll` come from OptiScaler's own bundle rather than the game's native files.
 - Restored alphabetical ordering of scanned games (regression from the throughput pass).
+- Fixed Epic Games scanning not finding games installed with the new Epic Games Launcher (Early Preview), which no longer writes the legacy `.item` manifests. Games from both launchers are now detected, with their titles and covers.
 
 ### Improvements
 
