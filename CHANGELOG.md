@@ -2,7 +2,7 @@
 
 # What’s Changed
 
-Services layer performance and stability pass (P0–P4): thread-safe caches and lifecycle fixes, GPU detection caching, async/atomic persistence, reduced repeated directory enumeration and hashing, and maintainability refactors. Also fixes XeSS Frame Generation not appearing when OptiScaler bundles the XeSS runtime, and XeSS MFG unlock (XeFGUnlock.asi) not loading because `LoadAsiPlugins` was written outside the `[Plugins]` section. Epic Games scanning now detects games installed with the new Epic Games Launcher (Early Preview).
+Services layer performance and stability pass (P0–P4): thread-safe caches and lifecycle fixes, GPU detection caching, async/atomic persistence, reduced repeated directory enumeration and hashing, and maintainability refactors. Also fixes XeSS Frame Generation not appearing when OptiScaler bundles the XeSS runtime, and XeSS MFG unlock (XeFGUnlock.asi) not loading because `LoadAsiPlugins` was written outside the `[Plugins]` section. Epic Games scanning now detects games installed with the new Epic Games Launcher (Early Preview). Updating or uninstalling OptiScaler no longer wipes other mods from the game's `plugins` folder.
 
 # Changelog
 
@@ -12,6 +12,7 @@ Services layer performance and stability pass (P0–P4): thread-safe caches and 
 - Fixed XeSS Frame Generation output not being offered when `libxess_fg.dll`/`libxell.dll` come from OptiScaler's own bundle rather than the game's native files.
 - Restored alphabetical ordering of scanned games (regression from the throughput pass).
 - Fixed Epic Games scanning not finding games installed with the new Epic Games Launcher (Early Preview), which no longer writes the legacy `.item` manifests. Games from both launchers are now detected, with their titles and covers.
+- Fixed updating, uninstalling or force-cleaning OptiScaler deleting the game's whole `plugins` folder, which wiped other mods living there (e.g. Cyberpunk 2077's Cyber Engine Tweaks and its mods). Only the `.asi` plugins installed by the client are removed now, and the folder only when it ends up empty.
 
 ### Improvements
 
