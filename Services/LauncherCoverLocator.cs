@@ -176,38 +176,57 @@ public class LauncherCoverLocator
             return covers;
 
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), EpicCatalogCacheRelPath);
-        if (!File.Exists(path))
-            return covers;
-
-        try
+        if (File.Exists(path))
         {
-            var json = Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(path).Trim()));
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
-                return covers;
-
-            foreach (var item in doc.RootElement.EnumerateArray())
+            try
             {
-                if (!TryGetString(item, "id", out var id) || !item.TryGetProperty("keyImages", out var images)
-                    || images.ValueKind != JsonValueKind.Array)
-                    continue;
-
-                foreach (var image in images.EnumerateArray())
-                {
-                    if (TryGetString(image, "type", out var type) && type == "DieselGameBoxTall"
-                        && TryGetString(image, "url", out var url))
-                    {
-                        covers.TryAdd(id, url);
-                        break;
-                    }
-                }
+                var json = Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(path).Trim()));
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                    foreach (var item in doc.RootElement.EnumerateArray())
+                        CollectEpicCover(item, covers);
+            }
+            catch (Exception ex)
+            {
+                DebugWindow.Log(() => $"[Cover] Failed to read Epic catalog cache: {ex.Message}");
             }
         }
-        catch (Exception ex)
+
+        // New Epic Games Launcher (Early Preview): plain JSON, items keyed by catalogItemId.
+        var eglv2Catalog = Path.Combine(EpicScanner.GetEglv2DataDir(), "cache", "prod", "catalog-cache.json");
+        if (File.Exists(eglv2Catalog))
         {
-            DebugWindow.Log(() => $"[Cover] Failed to read Epic catalog cache: {ex.Message}");
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(eglv2Catalog));
+                if (doc.RootElement.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Object)
+                    foreach (var entry in items.EnumerateObject())
+                        if (entry.Value.TryGetProperty("item", out var item))
+                            CollectEpicCover(item, covers);
+            }
+            catch (Exception ex)
+            {
+                DebugWindow.Log(() => $"[Cover] Failed to read new Epic launcher catalog cache: {ex.Message}");
+            }
         }
         return covers;
+    }
+
+    private static void CollectEpicCover(JsonElement item, Dictionary<string, string> covers)
+    {
+        if (!TryGetString(item, "id", out var id) || !item.TryGetProperty("keyImages", out var images)
+            || images.ValueKind != JsonValueKind.Array)
+            return;
+
+        foreach (var image in images.EnumerateArray())
+        {
+            if (TryGetString(image, "type", out var type) && type == "DieselGameBoxTall"
+                && TryGetString(image, "url", out var url))
+            {
+                covers.TryAdd(id, url);
+                return;
+            }
+        }
     }
 
     private static bool TryGetString(JsonElement element, string property, out string value)
