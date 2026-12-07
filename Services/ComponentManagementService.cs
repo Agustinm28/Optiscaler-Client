@@ -16,6 +16,7 @@
 
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -729,6 +730,94 @@ namespace OptiscalerClient.Services
 
         // Archive-entry path traversal is guarded centrally by SafeArchivePath.Resolve (Helpers/),
         // which is also unit tested; all extraction call sites below go through it.
+
+        /// <summary>
+        /// Extracts a plain .zip with the same SafeArchivePath guard used by every other archive
+        /// call site. Used by HelixSR, which previously called ZipFile.ExtractToDirectory directly
+        /// (no zip-slip check at all).
+        /// </summary>
+        internal static int ExtractZipSafely(string zipPath, string destinationDir)
+        {
+            Directory.CreateDirectory(destinationDir);
+            var count = 0;
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+            foreach (var entry in archive.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name)) continue; // directory marker
+                var destPath = SafeArchivePath.Resolve(destinationDir, entry.FullName);
+                var parent = Path.GetDirectoryName(destPath);
+                if (parent != null && !Directory.Exists(parent)) Directory.CreateDirectory(parent);
+                entry.ExtractToFile(destPath, overwrite: true);
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Verifies a downloaded file against checksum metadata published with its GitHub release.
+        /// When a publisher supplies no checksum the existing flow is preserved (warn only — never
+        /// fail closed on missing metadata), but a published checksum that fails is always fatal and
+        /// the rejected temp file is deleted so it cannot be extracted or cached.
+        /// </summary>
+        internal static async Task VerifyDownloadedFileAsync(
+            string filePath, string? releaseJson, string downloadUrl, string label,
+            Func<HttpClient>? getClient = null)
+        {
+            var pinned = DownloadIntegrity.FindPublishedChecksum(releaseJson, downloadUrl);
+            var hash = pinned.Sha256;
+            var size = pinned.Size;
+
+            if (string.IsNullOrEmpty(hash))
+            {
+                var sidecar = DownloadIntegrity.FindChecksumSidecar(releaseJson, downloadUrl);
+                if (sidecar != null && getClient != null)
+                {
+                    try
+                    {
+                        var resp = await GetWithRetryAsync(getClient, sidecar.Value.Url, maxRetries: 1, timeoutSeconds: 15);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            var text = await resp.Content.ReadAsStringAsync();
+                            hash = ChecksumFileParser.FindSha256(text, sidecar.Value.AssetName);
+                            if (string.IsNullOrEmpty(hash))
+                            {
+                                // A dedicated "<asset>.sha256" sidecar can be a bare hash with no
+                                // filename at all; accept only a single well-formed SHA-256 token.
+                                var tokens = text.Trim().Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                                if (tokens.Length == 1 && tokens[0].Length == 64 && tokens[0].All(Uri.IsHexDigit))
+                                    hash = tokens[0];
+                            }
+                        }
+                    }
+                    catch (Exception ex) { DebugWindow.Log($"[{label}] Checksum sidecar lookup failed: {ex.Message}"); }
+                }
+            }
+
+            var fileName = Path.GetFileName(downloadUrl);
+            if (string.IsNullOrEmpty(hash))
+            {
+                DebugWindow.Log($"[{label}] No published checksum for {fileName} — skipped verification.");
+                return;
+            }
+
+            var result = size.HasValue
+                ? DownloadIntegrity.VerifySizeAndHash(filePath, size.Value, hash)
+                : DownloadIntegrity.VerifyHash(filePath, hash);
+            if (!result.IsValid)
+            {
+                try { if (File.Exists(filePath)) File.Delete(filePath); } catch { /* best effort */ }
+                var reason = result.Failure switch
+                {
+                    IntegrityFailure.SizeMismatch => $"size is {result.ActualSize} bytes, expected {size!.Value}",
+                    IntegrityFailure.HashMismatch => $"SHA-256 mismatch (expected {hash})",
+                    _ => $"could not be checked ({result.ErrorMessage})"
+                };
+                throw new InvalidOperationException(
+                    $"Downloaded file {fileName} failed integrity verification: {reason}. Discarded.");
+            }
+
+            DebugWindow.Log($"[{label}] Checksum verified{(size.HasValue ? " (size + SHA-256)" : " (SHA-256)")} for {fileName}");
+        }
 
         /// <summary>
         /// Streams a file from <paramref name="url"/> directly to <paramref name="destPath"/> using
@@ -2424,6 +2513,7 @@ namespace OptiscalerClient.Services
             string? downloadUrl = _fakenvapiCache.Releases
                 .FirstOrDefault(r => string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase))
                 ?.DownloadUrl;
+            string? releaseJson = null;
 
             if (string.IsNullOrEmpty(downloadUrl))
             {
@@ -2437,6 +2527,7 @@ namespace OptiscalerClient.Services
                         if (!resp.IsSuccessStatusCode) continue;
 
                         var json = await resp.Content.ReadAsStringAsync();
+                        releaseJson = json;
                         using var doc = JsonDocument.Parse(json);
                         if (doc.RootElement.TryGetProperty("assets", out var assets))
                         {
@@ -2475,6 +2566,7 @@ namespace OptiscalerClient.Services
             {
                 DebugWindow.Log($"[FakenvapiDownload] Downloading {downloadUrl}");
                 await StreamToFileAsync(() => _httpClient, downloadUrl, tempFile, progress);
+                await VerifyDownloadedFileAsync(tempFile, releaseJson, downloadUrl, "FakenvapiDownload", () => _httpClient);
 
                 if (Directory.Exists(cacheDir))
                     Directory.Delete(cacheDir, true);
@@ -2710,6 +2802,7 @@ namespace OptiscalerClient.Services
             string? downloadUrl = _optiPatcherCache.Releases
                 .FirstOrDefault(r => string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase))
                 ?.DownloadUrl;
+            string? releaseJson = null;
 
             if (string.IsNullOrEmpty(downloadUrl))
             {
@@ -2723,6 +2816,7 @@ namespace OptiscalerClient.Services
                         if (!response.IsSuccessStatusCode) continue;
 
                         var json = await response.Content.ReadAsStringAsync();
+                        releaseJson = json;
                         using var doc = JsonDocument.Parse(json);
                         if (doc.RootElement.TryGetProperty("assets", out var assets))
                         {
@@ -2754,6 +2848,7 @@ namespace OptiscalerClient.Services
 
             DebugWindow.Log($"[OptiPatcherDownload] Downloading {downloadUrl}");
             await StreamToFileAsync(() => _httpClient, downloadUrl, asiPath, progress, 5 * 1024 * 1024);
+            await VerifyDownloadedFileAsync(asiPath, releaseJson, downloadUrl, "OptiPatcherDownload", () => _httpClient);
 
             if (!File.Exists(asiPath))
                 throw new Exception("OptiPatcher.asi was not downloaded correctly.");
@@ -2880,6 +2975,7 @@ namespace OptiscalerClient.Services
             string? downloadUrl = _xeFGUnlockCache.Releases
                 .FirstOrDefault(r => string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase))
                 ?.DownloadUrl;
+            string? releaseJson = null;
 
             if (string.IsNullOrEmpty(downloadUrl))
             {
@@ -2893,6 +2989,7 @@ namespace OptiscalerClient.Services
                         if (!response.IsSuccessStatusCode) continue;
 
                         var json = await response.Content.ReadAsStringAsync();
+                        releaseJson = json;
                         using var doc = JsonDocument.Parse(json);
                         if (doc.RootElement.TryGetProperty("assets", out var assets))
                         {
@@ -2928,6 +3025,7 @@ namespace OptiscalerClient.Services
             try
             {
                 await StreamToFileAsync(() => _httpClient, downloadUrl, tempZip, progress, 5 * 1024 * 1024);
+                await VerifyDownloadedFileAsync(tempZip, releaseJson, downloadUrl, "XeFGUnlockDownload", () => _httpClient);
 
                 await Task.Run(() =>
                 {
@@ -3166,6 +3264,7 @@ namespace OptiscalerClient.Services
                 {
                     // Stream download with retry and per-attempt timeout
                     await StreamToFileAsync(() => _httpClient, downloadUrl, tempZip, progress);
+                    await VerifyDownloadedFileAsync(tempZip, json, downloadUrl, "Download", () => _httpClient);
 
                     // Extract with path traversal validation (off the UI thread)
                     DebugWindow.Log($"[Extract] Starting extraction of {Path.GetFileName(tempZip)} to {extractPath}");
@@ -3263,6 +3362,7 @@ namespace OptiscalerClient.Services
                 string? downloadUrl = _streamlineReleasesCache.Releases
                     .FirstOrDefault(r => string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase))
                     ?.DownloadUrl;
+                string? releaseJson = null;
 
                 if (string.IsNullOrEmpty(downloadUrl))
                 {
@@ -3275,7 +3375,9 @@ namespace OptiscalerClient.Services
                             var resp = await GetWithRetryAsync(() => _httpClient, apiUrl, maxRetries: 2, timeoutSeconds: 15);
                             if (!resp.IsSuccessStatusCode) continue;
 
-                            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                            var json = await resp.Content.ReadAsStringAsync();
+                            releaseJson = json;
+                            using var doc = JsonDocument.Parse(json);
                             if (doc.RootElement.TryGetProperty("assets", out var assets))
                             {
                                 foreach (var asset in assets.EnumerateArray())
@@ -3313,6 +3415,7 @@ namespace OptiscalerClient.Services
                     DebugWindow.Log($"[Streamline] Downloading {downloadUrl}");
                     await StreamToFileAsync(() => _httpClient, downloadUrl, tempArchive, progress,
                         estimatedBytes: 230L * 1024 * 1024, timeoutSeconds: 600);
+                    await VerifyDownloadedFileAsync(tempArchive, releaseJson, downloadUrl, "Streamline", () => _httpClient);
 
                     Directory.CreateDirectory(stagingDir);
                     var extractedCount = await Task.Run(() => ExtractStreamlineRuntimeDlls(tempArchive, stagingDir));
@@ -4344,6 +4447,7 @@ namespace OptiscalerClient.Services
                 return cacheDir;
             }
             string? downloadUrl = _helixSRCache.Releases.FirstOrDefault(r => string.Equals(r.Version, version, StringComparison.OrdinalIgnoreCase))?.DownloadUrl;
+            string? releaseJson = null;
             if (string.IsNullOrEmpty(downloadUrl))
             {
                 var config = _config.HelixSR;
@@ -4355,6 +4459,7 @@ namespace OptiscalerClient.Services
                         var resp = await GetWithRetryAsync(() => _httpClient, apiUrl, maxRetries: 2, timeoutSeconds: 15);
                         if (!resp.IsSuccessStatusCode) continue;
                         var tagJson = await resp.Content.ReadAsStringAsync();
+                        releaseJson = tagJson;
                         using var tagDoc = System.Text.Json.JsonDocument.Parse(tagJson);
                         if (tagDoc.RootElement.TryGetProperty("assets", out var assets))
                         {
@@ -4383,8 +4488,9 @@ namespace OptiscalerClient.Services
             try
             {
                 await StreamToFileAsync(() => _httpClient, downloadUrl, tempFile, progress);
+                await VerifyDownloadedFileAsync(tempFile, releaseJson, downloadUrl, "HelixSRDownload", () => _httpClient);
                 if (Directory.Exists(cacheDir)) { foreach (var f in Directory.GetFiles(cacheDir, "*", SearchOption.AllDirectories)) try { File.Delete(f); } catch { } foreach (var d in Directory.GetDirectories(cacheDir)) try { Directory.Delete(d, true); } catch { } }
-                System.IO.Compression.ZipFile.ExtractToDirectory(tempFile, cacheDir);
+                ExtractZipSafely(tempFile, cacheDir);
                 _localVersions.HelixSRVersion = version;
                 SaveLocalVersions();
                 return cacheDir;
