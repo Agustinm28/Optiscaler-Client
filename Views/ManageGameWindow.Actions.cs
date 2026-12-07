@@ -393,7 +393,7 @@ namespace OptiscalerClient.Views
         /// must not proceed to download/stage the installer in that case.</summary>
         private async Task<bool> OfferDanielModDefenderExclusionAsync(string gameDir)
         {
-            if (!OperatingSystem.IsWindows()) return true;
+            if (!_platform.IsWindows()) return true;
             if (_game.DlssNrDefenderExclusionAdded) return true;
 
             var dialog = new ConfirmDialog(this,
@@ -418,7 +418,9 @@ namespace OptiscalerClient.Views
 
             if (addException)
             {
+#pragma warning disable CA1416 // Reached only when IPlatformCapabilities reports Windows.
                 _game.DlssNrDefenderExclusionAdded = await WindowsDefenderExclusionHelper.TryAddExclusionsAsync(gameDir, _dlssNrService.CacheRootPath);
+#pragma warning restore CA1416
                 _game.DlssNrDefenderExclusionVerified = _game.DlssNrDefenderExclusionAdded;
                 return true;
             }
@@ -470,7 +472,7 @@ namespace OptiscalerClient.Views
                     // offered here (reactively, once we actually hit a block) rather than up front on
                     // every install, since most downloads never get flagged in the first place.
                     bool exclusionAdded = false;
-                    if (OperatingSystem.IsWindows())
+                    if (_platform.IsWindows())
                     {
                         var addException = await new ConfirmDialog(this,
                             GetResourceString("TxtSetupNrSmartScreenBlockedTitle", "Windows Defender blocked this file"),
@@ -482,7 +484,9 @@ namespace OptiscalerClient.Views
 
                         if (addException)
                         {
+#pragma warning disable CA1416 // Reached only when IPlatformCapabilities reports Windows.
                             exclusionAdded = await WindowsDefenderExclusionHelper.TryAddExclusionsAsync(gameDir, _dlssNrService.CacheRootPath);
+#pragma warning restore CA1416
                             _game.DlssNrDefenderExclusionAdded = exclusionAdded;
                             _game.DlssNrDefenderExclusionVerified = exclusionAdded;
                         }
@@ -816,7 +820,7 @@ namespace OptiscalerClient.Views
             if (_game.InstalledDlssNrOnAmdMode == AmdNrBridgeService.BridgeMode)
                 AmdNrBridgeService.RemoveFromGame(_game, gameDir);
 
-            if (!OperatingSystem.IsWindows())
+            if (!_platform.IsWindows())
                 return await LinuxNrInstallHelper.UninstallAsync(this, _game, gameDir);
 
             _dlssNrService.RestoreFromManifest(gameDir);

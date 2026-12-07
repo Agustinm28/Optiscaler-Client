@@ -235,9 +235,10 @@ namespace OptiscalerClient.Views
         {
             try
             {
-                if (!OperatingSystem.IsWindows())
+                if (!_platform.IsWindows())
                     return RuntimeInformation.OSDescription;
 
+#pragma warning disable CA1416 // Reached only when IPlatformCapabilities reports Windows.
                 using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
                 if (key == null)
                     return RuntimeInformation.OSDescription;
@@ -270,6 +271,7 @@ namespace OptiscalerClient.Views
                 if (!string.IsNullOrWhiteSpace(buildPart))
                     return $"{name} ({buildPart})";
                 return name;
+#pragma warning restore CA1416
             }
             catch (Exception ex)
             {

@@ -188,7 +188,7 @@ namespace OptiscalerClient.Views
             {
                 injectionMethod = "dxgi.dll";
             }
-            if (!OperatingSystem.IsWindows() && _game.IsDlssNrOnAmdInstalled &&
+            if (!_platform.IsWindows() && _game.IsDlssNrOnAmdInstalled &&
                 new[] { "version.dll", "d3d12.dll", "d3d12core.dll", "amdhip64_7.dll" }.Contains(injectionMethod, StringComparer.OrdinalIgnoreCase))
             {
                 injectionMethod = "dxgi.dll";

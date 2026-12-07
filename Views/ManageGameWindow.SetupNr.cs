@@ -122,7 +122,7 @@ namespace OptiscalerClient.Views
                     // Skipped while populating (see _isPopulatingSetupNr) and when the mod is
                     // already installed — then the combo is just reflecting existing state, not a
                     // new install to warn about.
-                    if (OperatingSystem.IsWindows() && !_isPopulatingSetupNr && _game.IsOptiscalerInstalled &&
+                    if (_platform.IsWindows() && !_isPopulatingSetupNr && _game.IsOptiscalerInstalled &&
                         !_game.IsDlssNrOnAmdInstalled &&
                         !await ConfirmDanielOnlyOverOptiScalerAsync())
                     {
@@ -131,10 +131,10 @@ namespace OptiscalerClient.Views
                     }
                     // Linux: reopening a game that already has the mod only reflects it — the mod
                     // version combo is what makes a (re)install pending there.
-                    if (OperatingSystem.IsWindows() || !(_isPopulatingSetupNr && _game.IsDlssNrOnAmdInstalled))
+                    if (_platform.IsWindows() || !(_isPopulatingSetupNr && _game.IsDlssNrOnAmdInstalled))
                         _game.PendingDlssNrOnAmdMode = "daniel-only";
                     // Only Windows needs OptiScaler out of the way; on Linux they run together.
-                    SetOptiScalerControlsLocked(OperatingSystem.IsWindows());
+                    SetOptiScalerControlsLocked(_platform.IsWindows());
                     ResetHelixSRSelection();
                     SetAmdNrBridgePanelVisible(false);
                     // Both Install buttons are shown for this mode (see UpdateStatus's danielOnlyPending
@@ -149,20 +149,20 @@ namespace OptiscalerClient.Views
                     var dlssNrLinuxWarningDanielOnly = this.FindControl<Control>("PanelDlssNrLinuxWrapperWarning");
                     if (betaInfoPanelDanielOnly != null) betaInfoPanelDanielOnly.IsVisible = false;
                     if (moddedWarningPanelDanielOnly != null) moddedWarningPanelDanielOnly.IsVisible = false;
-                    if (dlssNrLinuxWarningDanielOnly != null) dlssNrLinuxWarningDanielOnly.IsVisible = !OperatingSystem.IsWindows();
+                    if (dlssNrLinuxWarningDanielOnly != null) dlssNrLinuxWarningDanielOnly.IsVisible = !_platform.IsWindows();
                     SetDanielOnlyDx12InfoVisible(true);
                     if (!_modComboDriving) _ = PopulateDlssNrDanielVersionComboAsync();
                     break;
 
                 case "daniel-and-opti":
-                    if (OperatingSystem.IsWindows() || !(_isPopulatingSetupNr && _game.IsDlssNrOnAmdInstalled))
+                    if (_platform.IsWindows() || !(_isPopulatingSetupNr && _game.IsDlssNrOnAmdInstalled))
                         _game.PendingDlssNrOnAmdMode = "daniel-and-opti";
                     SetDanielOnlyDx12InfoVisible(false);
                     SetOptiScalerControlsLocked(false);
-                    SetAmdNrBridgePanelVisible(OperatingSystem.IsWindows());
+                    SetAmdNrBridgePanelVisible(_platform.IsWindows());
                     if (btnInstallManual != null) btnInstallManual.IsVisible = true;
                     var dlssNrLinuxWarningModeB = this.FindControl<Control>("PanelDlssNrLinuxWrapperWarning");
-                    if (dlssNrLinuxWarningModeB != null) dlssNrLinuxWarningModeB.IsVisible = !OperatingSystem.IsWindows();
+                    if (dlssNrLinuxWarningModeB != null) dlssNrLinuxWarningModeB.IsVisible = !_platform.IsWindows();
                     UpdateCheckboxStatesForVersion(this.FindControl<ComboBox>("CmbOptiVersion"));
                     if (!_modComboDriving) _ = PopulateDlssNrDanielVersionComboAsync();
                     _ = PopulateAmdNrBridgeVersionComboAsync();
@@ -175,7 +175,7 @@ namespace OptiscalerClient.Views
         private void SetDanielOnlyDx12InfoVisible(bool visible)
         {
             if (this.FindControl<Border>("PanelDanielOnlyDx12Info") is { } panel) panel.IsVisible = visible;
-            if (this.FindControl<Border>("PanelDanielWithOptiInfo") is { } withOpti) withOpti.IsVisible = visible && OperatingSystem.IsWindows();
+            if (this.FindControl<Border>("PanelDanielWithOptiInfo") is { } withOpti) withOpti.IsVisible = visible && _platform.IsWindows();
         }
 
         private void TxtDanielWithOptiLink_PointerPressed(object? sender, PointerPressedEventArgs e) =>
@@ -187,7 +187,7 @@ namespace OptiscalerClient.Views
         private void UpdateDanielGuiInstallerInfo()
         {
             if (this.FindControl<Border>("PanelDanielGuiInstallerInfo") is { } panel)
-                panel.IsVisible = OperatingSystem.IsWindows() && _game.PendingDlssNrOnAmdMode != null &&
+                panel.IsVisible = _platform.IsWindows() && _game.PendingDlssNrOnAmdMode != null &&
                                   DlssNrOnAmdService.HasGuiInstaller(_game.PendingDlssNrOnAmdVersion);
             // "Mod + OptiScaler": the proxy DLL warning the old wizard used to give lives here now.
             if (this.FindControl<TextBlock>("TxtDanielGuiInstallerInfo") is { } txt)
@@ -278,7 +278,7 @@ namespace OptiscalerClient.Views
 
         /// <summary>"Mod + OptiScaler" pending or installed — the OptiScaler install gets
         /// AMD-NR-bridge on top.</summary>
-        private bool IsAmdNrBridgeModeActive() => OperatingSystem.IsWindows() && (
+        private bool IsAmdNrBridgeModeActive() => _platform.IsWindows() && (
             _game.PendingDlssNrOnAmdMode == AmdNrBridgeService.BridgeMode ||
             (_game.IsDlssNrOnAmdInstalled && _game.InstalledDlssNrOnAmdMode == AmdNrBridgeService.BridgeMode));
 
@@ -292,7 +292,7 @@ namespace OptiscalerClient.Views
             var text = this.FindControl<TextBlock>("TxtLinuxNrWithOptiInfo");
             if (panel == null || text == null) return false;
             var modTag = (this.FindControl<ComboBox>("CmbDlssNrDanielVersion")?.SelectedItem as ComboBoxItem)?.Tag as string;
-            var show = !OperatingSystem.IsWindows() &&
+            var show = !_platform.IsWindows() &&
                 (_cachedComponentService?.Config.ShowExperimentalFeatures ?? false) &&
                 !string.IsNullOrEmpty(modTag) && modTag != "none" && IsSetupNrGpuAllowed();
             panel.IsVisible = show;
@@ -361,7 +361,7 @@ namespace OptiscalerClient.Views
         /// later never downloads it twice.</summary>
         private void StartAmdNrBridgeDownload(string version)
         {
-            if (!OperatingSystem.IsWindows() || _amdNrBridgeService.IsCached(version)) return;
+            if (!_platform.IsWindows() || _amdNrBridgeService.IsCached(version)) return;
             _amdNrBridgeService.DownloadAsync(version).ContinueWith(t =>
             {
                 if (t.IsFaulted)
@@ -402,7 +402,7 @@ namespace OptiscalerClient.Views
             // Linux: no bridge — OptiScaler next to the NR mod only needs its ini values, and the game
             // counts as "Mod + OptiScaler" from now on (also when OptiScaler is added to a game that
             // already had the mod on its own).
-            if (!OperatingSystem.IsWindows())
+            if (!_platform.IsWindows())
             {
                 if (_game.IsDlssNrOnAmdInstalled)
                 {
@@ -444,7 +444,7 @@ namespace OptiscalerClient.Views
             // On Linux, danielblnc's own Windows installer can never pass its HIP-based GPU check
             // under Wine (see context/dlssnr-on-amd-linux-setup.md) — guentra/DLSS-NR-on-AMD-Linux's
             // unofficial fork is used instead, so this combo lists ITS releases there.
-            var isLinux = !OperatingSystem.IsWindows();
+            var isLinux = !_platform.IsWindows();
             var populateToken = ++_danielComboPopulateToken;
             List<DlssNrOnAmdRelease> releases;
             try
@@ -536,7 +536,7 @@ namespace OptiscalerClient.Views
             // with OptiScaler depending on OptiScaler's own selection (resolved in
             // ExecuteInstallAsync), on Windows always alone ("daniel-only", OptiScaler locked).
             // Re-picking the installed version changes nothing.
-            var newMode = OperatingSystem.IsWindows() ? "daniel-only" : AmdNrBridgeService.BridgeMode;
+            var newMode = _platform.IsWindows() ? "daniel-only" : AmdNrBridgeService.BridgeMode;
             if (version == "none")
             {
                 if (_game.IsDlssNrOnAmdInstalled || _game.PendingDlssNrOnAmdMode != null)
@@ -554,7 +554,7 @@ namespace OptiscalerClient.Views
             if (_game.PendingDlssNrOnAmdMode == null)
             {
                 if (_game.IsDlssNrOnAmdInstalled)
-                    _game.PendingDlssNrOnAmdMode = OperatingSystem.IsWindows() ? (_game.InstalledDlssNrOnAmdMode ?? newMode) : newMode;
+                    _game.PendingDlssNrOnAmdMode = _platform.IsWindows() ? (_game.InstalledDlssNrOnAmdMode ?? newMode) : newMode;
                 else
                 {
                     _modComboDriving = true;
@@ -570,7 +570,7 @@ namespace OptiscalerClient.Views
         {
             _game.PendingDlssNrOnAmdVersion = version;
             UpdateDanielGuiInstallerInfo();
-            if (!OperatingSystem.IsWindows())
+            if (!_platform.IsWindows())
             {
                 _ = _dlssNrLinuxWrapperService.DownloadAsync(version).ContinueWith(t =>
                 {

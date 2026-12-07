@@ -238,7 +238,7 @@ namespace OptiscalerClient.Views
                 try
                 {
                     var bridgeGameDir = result.GameDir ?? AppServices.Installations.DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath;
-                    if (OperatingSystem.IsWindows())
+                    if (_platform.IsWindows())
                         await new AmdNrBridgeService().EnsureAppliedAsync(selectedGame, bridgeGameDir);
                     else
                         // Linux: no bridge — OptiScaler's ini values + Steam launch options.

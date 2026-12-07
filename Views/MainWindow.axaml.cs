@@ -49,6 +49,7 @@ namespace OptiscalerClient.Views
 {
     public partial class MainWindow : Window, IGamepadInputHost
     {
+        private readonly IPlatformCapabilities _platform = PlatformServiceFactory.CreatePlatformCapabilities();
         private readonly GameScannerService _scannerService;
         private readonly GamePersistenceService _persistenceService;
         private ObservableCollection<Game> _games;
@@ -439,7 +440,7 @@ namespace OptiscalerClient.Views
 
                 var linuxNotice = this.FindControl<Border>("LinuxNotice");
                 if (linuxNotice != null)
-                    linuxNotice.IsVisible = OperatingSystem.IsLinux();
+                    linuxNotice.IsVisible = _platform.IsLinux();
 
                 UpdateAnimationsState(_componentService.Config.AnimationsEnabled);
 

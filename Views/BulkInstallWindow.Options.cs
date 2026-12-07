@@ -406,7 +406,7 @@ public partial class BulkInstallWindow
             if (this.FindControl<TextBlock>("TxtDlssNrDanielVersionLbl") is { } modLbl)
                 modLbl.Text = GetResourceString("TxtSetupNrLinuxModLbl", "Neural Rendering (AMD) — danielblnc mod");
             if (this.FindControl<Border>("BdDlssNrDanielVersionHelp") is { } modHelp)
-                ToolTip.SetTip(modHelp, OperatingSystem.IsWindows()
+                ToolTip.SetTip(modHelp, _platform.IsWindows()
                     ? GetResourceString("TxtSetupNrWindowsModTooltip",
                         "danielblnc's DLSS Neural Rendering mod for AMD GPUs. Pick a version to install it; OptiScaler's options stay locked while it is selected, since the two conflict on Windows. \"None\" here removes the mod.")
                     : GetResourceString("TxtSetupNrLinuxModTooltip",
@@ -418,7 +418,7 @@ public partial class BulkInstallWindow
     // A picked mod version: on Linux the mod goes in with the batch's OptiScaler, on Windows alone.
     private string SelectedSetupNrMode =>
         (this.FindControl<ComboBox>("CmbDlssNrDanielVersion")?.SelectedItem as ComboBoxItem)?.Tag is string v && v != "none"
-            ? (OperatingSystem.IsWindows() ? "daniel-only" : "daniel-and-opti") : "none";
+            ? (_platform.IsWindows() ? "daniel-only" : "daniel-and-opti") : "none";
 
     private void CmbSetupNr_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -480,7 +480,7 @@ public partial class BulkInstallWindow
         cmb.Items.Clear();
         cmb.IsEnabled = false;
 
-        var isLinux = !OperatingSystem.IsWindows();
+        var isLinux = !_platform.IsWindows();
         List<DlssNrOnAmdRelease> releases;
         try
         {
@@ -533,7 +533,7 @@ public partial class BulkInstallWindow
         var panel = this.FindControl<Border>("PanelBulkLinuxNrWithOptiInfo");
         var text = this.FindControl<TextBlock>("TxtBulkLinuxNrWithOptiInfo");
         if (panel == null || text == null) return;
-        panel.IsVisible = !OperatingSystem.IsWindows() && SelectedSetupNrMode == "daniel-and-opti";
+        panel.IsVisible = !_platform.IsWindows() && SelectedSetupNrMode == "daniel-and-opti";
         text.Text = GetResourceString("TxtSetupNrLinuxBulkWithOptiInfo",
             "On Linux the mod and OptiScaler work together: each game gets the mod alongside the OptiScaler version selected for the batch.");
     }

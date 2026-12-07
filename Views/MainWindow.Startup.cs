@@ -145,7 +145,7 @@ namespace OptiscalerClient.Views
 
         private static async Task RefreshDlssNrOnAmdOnStartupAsync()
         {
-            try { await new DlssNrOnAmdService().GetReleasesAsync(); }
+            try { await AppViewServices.CreateDlssNrService().GetReleasesAsync(); }
             catch (Exception ex) { DebugWindow.Log($"[MainWindow] DlssNrOnAmdService refresh failed: {ex.Message}"); }
             try { await new AmdNrBridgeService().GetReleasesAsync(); }
             catch (Exception ex) { DebugWindow.Log($"[MainWindow] AmdNrBridgeService refresh failed: {ex.Message}"); }

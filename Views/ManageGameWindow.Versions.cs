@@ -193,7 +193,7 @@ namespace OptiscalerClient.Views
             var danielOnlyItem = cmbSetupNrLabel?.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as string) == "daniel-only");
             if (danielOnlyItem != null)
             {
-                danielOnlyItem.Content = OperatingSystem.IsWindows()
+                danielOnlyItem.Content = _platform.IsWindows()
                     ? GetResourceString("TxtSetupNrModeDanielOnlyShort", "danielblnc mod only")
                     : GetResourceString("TxtSetupNrModeDanielOnlyShortLinux", "danielblnc mod only (fork)");
             }
@@ -223,7 +223,7 @@ namespace OptiscalerClient.Views
             if (this.FindControl<TextBlock>("TxtDlssNrDanielVersionLbl") is { } modLbl)
                 modLbl.Text = GetResourceString("TxtSetupNrLinuxModLbl", "Neural Rendering (AMD) — danielblnc mod");
             if (this.FindControl<Border>("BdDlssNrDanielVersionHelp") is { } modHelp)
-                ToolTip.SetTip(modHelp, OperatingSystem.IsWindows()
+                ToolTip.SetTip(modHelp, _platform.IsWindows()
                     ? GetResourceString("TxtSetupNrWindowsModTooltip",
                         "danielblnc's DLSS Neural Rendering mod for AMD GPUs. Pick a version to install it; OptiScaler's options stay locked while it is selected, since the two conflict on Windows. \"None\" here removes the mod.")
                     : GetResourceString("TxtSetupNrLinuxModTooltip",
