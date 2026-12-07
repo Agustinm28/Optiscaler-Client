@@ -2,9 +2,9 @@
 
 `build.sh` publishes a self-contained `linux-x64` build and wraps it into a single
 `OptiscalerClient-<version>-x86_64.AppImage` in the repo root, the same way
-`packaging/aur/PKGBUILD` wraps the release tarball into an Arch package. This isn't wired
-into CI (there's no GitHub Actions workflow in this repo yet) — it's a script you run
-manually, same spirit as the AUR packaging.
+`packaging/aur/PKGBUILD` wraps the release tarball into an Arch package. The release
+workflow (`.github/workflows/release.yml`) wires this into every version bump, reusing
+the `linux-x64` publish it already produced.
 
 ## Requirements
 
@@ -32,5 +32,7 @@ virtually every desktop Linux distro already has them.
 
 - Version is read straight from `OptiscalerClient.csproj`'s `<Version>`, so it never needs
   bumping by hand here.
+- Set `PUBLISH_DIR=/path/to/existing/publish` to skip the publish step; CI does this to
+  avoid publishing `linux-x64` twice. If the path doesn't exist, the script publishes normally.
 - `build/` (publish output + cached `appimagetool`) is a local build cache — safe to delete,
   gets regenerated on the next run.

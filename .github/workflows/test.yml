@@ -3,8 +3,18 @@ name: Tests
 on:
   pull_request:
     branches: [main, pre-release]
+    # Docs-only changes cannot break the build or the tests. A version bump still
+    # triggers the run because OptiscalerClient.csproj is not ignored.
+    paths-ignore:
+      - "**.md"
+      - LICENSE
+      - .gitattributes
   push:
     branches: [main, pre-release]
+    paths-ignore:
+      - "**.md"
+      - LICENSE
+      - .gitattributes
   workflow_dispatch: {}
 
 permissions:
@@ -29,17 +39,30 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: |
+            OptiscalerClient.csproj
+            tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj
 
       - name: Restore
-        run: dotnet restore tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj
+        run: |
+          dotnet restore OptiscalerClient.csproj
+          dotnet restore tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj
 
       # The test project links BCL-only helpers instead of referencing the app, so without this
       # step a compile error in App.axaml.cs / Views / Services would pass CI unnoticed.
       - name: Build application
-        run: dotnet build OptiscalerClient.csproj -c Release
+        run: dotnet build OptiscalerClient.csproj -c Release --no-restore
+
+      # Coverage is only consumed from the Ubuntu run, so instrumenting the Windows run too
+      # would just add overhead without producing information anyone uses.
+      - name: Test (with coverage)
+        if: matrix.os == 'ubuntu-latest'
+        run: dotnet test tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage" --settings tests/Optiscaler-Client.Tests/coverage.runsettings
 
       - name: Test
-        run: dotnet test tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage" --settings tests/Optiscaler-Client.Tests/coverage.runsettings
+        if: matrix.os != 'ubuntu-latest'
+        run: dotnet test tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=test-results.trx"
 
       - name: Upload test results
         if: failure()
@@ -61,10 +84,10 @@ jobs:
           fi
 
       - name: Upload coverage report
-        if: always()
+        if: always() && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-${{ matrix.os }}
+          name: coverage
           path: tests/Optiscaler-Client.Tests/TestResults/**/coverage.cobertura.xml
           if-no-files-found: warn
 

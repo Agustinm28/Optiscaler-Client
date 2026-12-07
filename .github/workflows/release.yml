@@ -3,10 +3,20 @@ name: Release
 on:
   push:
     branches: [main, pre-release]
+    paths-ignore:
+      - "**.md"
+      - LICENSE
+      - .gitattributes
   workflow_dispatch: {}
 
 permissions:
   contents: write
+
+# A second push while a release is being assembled must not start an overlapping
+# run that races to create the same tag (false: wait instead of cancelling a publish).
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   prepare:
@@ -107,6 +117,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: OptiscalerClient.csproj
 
       - name: Publish win-x64
         run: dotnet publish OptiscalerClient.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist/win-x64
@@ -117,8 +129,19 @@ jobs:
       - name: Publish linux-arm64
         run: dotnet publish OptiscalerClient.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o dist/linux-arm64
 
+      # Reuse the linux-x64 publish above; build.sh would otherwise publish it a second time.
       - name: Build AppImage
+        env:
+          PUBLISH_DIR: ${{ github.workspace }}/dist/linux-x64
         run: bash packaging/appimage/build.sh
+
+      # Hand the same publish output to the Flatpak job so it doesn't pay for another
+      # self-contained publish either.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publish-linux-x64
+          path: dist/linux-x64/
+          if-no-files-found: error
 
       - name: Package artifacts
         env:
@@ -142,9 +165,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
+      # The flake supplies its own .NET SDK and nix-deps.json is committed, so a
+      # runner-level setup-dotnet here would only add an unused installation.
       - uses: cachix/install-nix-action@v27
         with:
           extra_nix_config: experimental-features = nix-command flakes
@@ -160,15 +182,19 @@ jobs:
       - run: nix build .#default -L
 
   flatpak-build:
-    needs: prepare
+    needs: [prepare, build]
     if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
+      # Use the linux-x64 publish from the build job instead of installing an SDK
+      # and publishing a third time. The path matches the `build/publish` source in
+      # packaging/flatpak/*.yml.
+      - uses: actions/download-artifact@v4
         with:
-          dotnet-version: "10.0.x"
+          name: publish-linux-x64
+          path: packaging/flatpak/build/publish
 
       - name: Install flatpak-builder and runtimes
         run: |
@@ -180,6 +206,8 @@ jobs:
           flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
 
       - name: Build flatpak bundle
+        env:
+          PUBLISH_DIR: ${{ github.workspace }}/packaging/flatpak/build/publish
         run: bash packaging/flatpak/build.sh
 
       - uses: actions/upload-artifact@v4

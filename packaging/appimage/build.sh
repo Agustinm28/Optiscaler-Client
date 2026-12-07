@@ -22,17 +22,24 @@ DESKTOP_ID="optiscaler-client"
 VERSION="$(grep -oPm1 '(?<=<Version>)[^<]+' "$REPO_ROOT/OptiscalerClient.csproj")"
 
 BUILD_DIR="$SCRIPT_DIR/build"
-PUBLISH_DIR="$BUILD_DIR/publish"
 APPDIR="$BUILD_DIR/${APP_NAME}.AppDir"
 OUT_FILE="$REPO_ROOT/${APP_NAME}-${VERSION}-x86_64.AppImage"
 APPIMAGETOOL="$BUILD_DIR/appimagetool-x86_64.AppImage"
 
-echo "==> Publishing ${APP_NAME} v${VERSION} for linux-x64"
-rm -rf "$PUBLISH_DIR"
-dotnet publish "$REPO_ROOT/OptiscalerClient.csproj" \
-    -c Release -r linux-x64 --self-contained true \
-    -p:PublishSingleFile=true -p:PublishReadyToRun=true \
-    -o "$PUBLISH_DIR"
+# CI points PUBLISH_DIR at the linux-x64 publish produced by the release workflow so
+# the self-contained publish isn't repeated. Without an explicit path, always publish
+# fresh: an old build/publish directory must never be packaged as the current version.
+if [ -n "${PUBLISH_DIR:-}" ] && [ -d "$PUBLISH_DIR" ]; then
+    echo "==> Reusing published output at $PUBLISH_DIR"
+else
+    PUBLISH_DIR="$BUILD_DIR/publish"
+    echo "==> Publishing ${APP_NAME} v${VERSION} for linux-x64"
+    rm -rf "$PUBLISH_DIR"
+    dotnet publish "$REPO_ROOT/OptiscalerClient.csproj" \
+        -c Release -r linux-x64 --self-contained true \
+        -p:PublishSingleFile=true -p:PublishReadyToRun=true \
+        -o "$PUBLISH_DIR"
+fi
 
 echo "==> Assembling AppDir"
 rm -rf "$APPDIR"
