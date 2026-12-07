@@ -40,8 +40,7 @@ namespace OptiscalerClient.Services
         public const string Rdna2PreferredExtrasVersion = "FSR_4.0.2c";
         private static readonly object _downloadLock = new();
         private static readonly System.Collections.Generic.HashSet<string> _activeOptiDownloads = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly object _configLock = new();
-        private static AppConfiguration? _sharedConfig;
+        private readonly IConfigStore _configStore;
         private readonly string _baseDir;
         private readonly string _cacheDir;
         private readonly string _versionFile;
@@ -49,6 +48,9 @@ namespace OptiscalerClient.Services
         private readonly string _releasesCacheFile;
         private readonly string _renodxCacheFile;
         private HttpClient _httpClient => NetworkService.GetHttpClient();
+
+        /// <summary>The shared configuration store; injected into startup migration too.</summary>
+        public IConfigStore ConfigStore => _configStore;
 
         public AppConfiguration Config => _config;
         private AppConfiguration _config = new();
@@ -286,6 +288,7 @@ namespace OptiscalerClient.Services
             _configFile = Path.Combine(_baseDir, "config.json");
             _releasesCacheFile = Path.Combine(_baseDir, "releases_cache.json");
             _renodxCacheFile = Path.Combine(_baseDir, "renodx_cache.json");
+            _configStore = new ConfigStore(_configFile);
 
             Directory.CreateDirectory(_cacheDir);
 
@@ -307,50 +310,7 @@ namespace OptiscalerClient.Services
         {
             try
             {
-                lock (_configLock)
-                {
-                    if (_sharedConfig != null)
-                    {
-                        _config = _sharedConfig;
-                        return;
-                    }
-
-                    // PRIORITY 1: Load from AppData (persistent user settings)
-                    if (File.Exists(_configFile))
-                    {
-                        var json = File.ReadAllText(_configFile);
-                        _config = JsonSerializer.Deserialize(json, OptimizerContext.Default.AppConfiguration) ?? new();
-                        System.Diagnostics.Debug.WriteLine($"[Config] Loaded from AppData: {_configFile}");
-
-                        // Repository endpoints belong to the installed client, not to a
-                        // user-preferences snapshot. Overlay the shipped template on every
-                        // start, in memory only: an older AppData config can never hide a newly
-                        // added channel and loading an update does not need to rewrite AppData.
-                        MergeReposFromTemplate(_config);
-                    }
-                    // No AppData config exists yet — seed from the install-dir config.json.
-                    // That file is the developer-maintained template with repo configs,
-                    // scan exclusions, etc. User preferences edited later are saved back
-                    // to AppData and the install-dir file is never read again.
-                    else
-                    {
-                        _config = new AppConfiguration();
-                        MergeReposFromTemplate(_config);
-
-                        // Persist to AppData — this is the only time the install-dir file is read.
-                        try
-                        {
-                            var normalized = JsonSerializer.Serialize(_config, OptimizerContext.Default.AppConfiguration);
-                            File.WriteAllText(_configFile, normalized);
-                        }
-                        catch (Exception ex)
-                        {
-                            DebugWindow.Log($"[Config] Failed to persist initial config: {ex.Message}");
-                        }
-                    }
-
-                    _sharedConfig = _config;
-                }
+                _config = _configStore.Load();
             }
             catch (Exception ex)
             {
@@ -358,65 +318,9 @@ namespace OptiscalerClient.Services
             }
         }
 
-        /// <summary>
-        /// Reads the install-dir config.json (if present) and copies any non-empty
-        /// RepositoryConfig values into <paramref name="target"/>. User preferences
-        /// (language, debug, window state, etc.) already in target are left untouched.
-        /// </summary>
-        private static void MergeReposFromTemplate(AppConfiguration target)
-        {
-            try
-            {
-                var currentDirConfig = Path.Combine(Environment.CurrentDirectory, "config.json");
-                var baseDirConfig    = Path.Combine(AppContext.BaseDirectory, "config.json");
-                var templatePath     = File.Exists(currentDirConfig) ? currentDirConfig
-                                     : File.Exists(baseDirConfig)    ? baseDirConfig
-                                     : null;
-
-                if (templatePath == null) return;
-
-                var json     = File.ReadAllText(templatePath);
-                var template = JsonSerializer.Deserialize(json, OptimizerContext.Default.AppConfiguration);
-                if (template == null) return;
-
-                if (!string.IsNullOrEmpty(template.App.RepoOwner))            target.App            = template.App;
-                if (!string.IsNullOrEmpty(template.OptiScaler.RepoOwner))     target.OptiScaler     = template.OptiScaler;
-                if (!string.IsNullOrEmpty(template.OptiScalerBetas.RepoOwner))target.OptiScalerBetas= template.OptiScalerBetas;
-                if (!string.IsNullOrEmpty(template.OptiScalerNightly.RepoOwner)) target.OptiScalerNightly = template.OptiScalerNightly;
-                if (!string.IsNullOrEmpty(template.Streamline.RepoOwner))       target.Streamline     = template.Streamline;
-                if (!string.IsNullOrEmpty(template.OptiScalerExtras.RepoOwner))target.OptiScalerExtras = template.OptiScalerExtras;
-                if (!string.IsNullOrEmpty(template.OptiScalerExtrasFp8.RepoOwner)) target.OptiScalerExtrasFp8 = template.OptiScalerExtrasFp8;
-                if (!string.IsNullOrEmpty(template.Fakenvapi.RepoOwner))      target.Fakenvapi      = template.Fakenvapi;
-                if (!string.IsNullOrEmpty(template.NukemFG.RepoOwner))        target.NukemFG        = template.NukemFG;
-                if (!string.IsNullOrEmpty(template.OptiPatcher.RepoOwner))    target.OptiPatcher    = template.OptiPatcher;
-                if (!string.IsNullOrEmpty(template.XeFGUnlock.RepoOwner))     target.XeFGUnlock     = template.XeFGUnlock;
-                if (!string.IsNullOrEmpty(template.DlssEnablerMirror.RepoOwner)) target.DlssEnablerMirror = template.DlssEnablerMirror;
-                if (!string.IsNullOrEmpty(template.HelixSR.RepoOwner))         target.HelixSR        = template.HelixSR;
-
-                if (target.ScanExclusions.Count == 0 && template.ScanExclusions.Count > 0)
-                    target.ScanExclusions = template.ScanExclusions;
-            }
-            catch (Exception ex)
-        {
-            DebugWindow.Log($"[Config] Failed to merge repos from template: {ex.Message}");
-        }
-        }
-
         public void SaveConfiguration()
-        {            try
-            {
-                lock (_configLock)
-                {
-                    var json = JsonSerializer.Serialize(_config, OptimizerContext.Default.AppConfiguration);
-                    File.WriteAllText(_configFile, json);
-                    System.Diagnostics.Debug.WriteLine($"[Config] Saved to: {_configFile}");
-                    System.Diagnostics.Debug.WriteLine($"[Config] WindowMaximized: {_config.WindowMaximized}, PreferGridView: {_config.PreferGridView}");
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[Config] Save error: {ex.Message}");
-            }
+        {
+            _configStore.Save(_config);
         }
 
         private void LoadLocalVersions()
