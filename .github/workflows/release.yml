@@ -31,6 +31,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Advisory only: hand-maintained version strings can lag behind the csproj;
+      # this must never block a release (the script always exits 0).
+      - name: Check version drift (warnings only)
+        run: bash scripts/check-version-drift.sh
+
       - name: Check for version bump
         id: gate
         run: |
@@ -124,6 +129,13 @@ jobs:
       - name: Publish linux-arm64
         run: dotnet publish OptiscalerClient.csproj -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o dist/linux-arm64
 
+      # The packaging scripts verify this marker before wrapping the publish output,
+      # so a stale build directory can never be released as the current version.
+      - name: Record published version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: printf '%s\n' "$VERSION" > dist/linux-x64/optiscaler-client.version
+
       # Reuse the linux-x64 publish above; build.sh would otherwise publish it a second time.
       - name: Build AppImage
         env:
@@ -142,11 +154,13 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          # The version marker is only needed by the packaging guard; keep it out of release archives.
+          rm -f dist/linux-x64/optiscaler-client.version
           ( cd dist/win-x64 && zip -r "../OptiscalerClient-$VERSION-win-x64.zip" . )
           ( cd dist/linux-x64 && zip -r "../OptiscalerClient-$VERSION-linux-x64.zip" . && tar -czf "../OptiscalerClient-$VERSION-linux-x64.tar.gz" . )
           ( cd dist/linux-arm64 && zip -r "../OptiscalerClient-$VERSION-linux-arm64.zip" . && tar -czf "../OptiscalerClient-$VERSION-linux-arm64.tar.gz" . )
-          mv "OptiscalerClient-$VERSION-x86_64.AppImage" dist/
-          chmod +x "dist/OptiscalerClient-$VERSION-x86_64.AppImage"
+          # Both packaging scripts write straight into dist/ now; no root-level move.
+          test -x "dist/OptiscalerClient-$VERSION-x86_64.AppImage"
           rm -rf dist/win-x64 dist/linux-x64 dist/linux-arm64
 
       - name: Generate checksums
@@ -218,7 +232,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak
-          path: OptiscalerClient-*-x86_64.flatpak
+          path: dist/OptiscalerClient-*-x86_64.flatpak
 
   release:
     needs: [prepare, build, nix-build, flatpak-build]
