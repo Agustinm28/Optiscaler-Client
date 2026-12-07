@@ -77,7 +77,7 @@ public class ScanAnalysisCacheEntryTests
     [Fact]
     public void ApplyTo_DoesNotClobberWizardRecordedDlssNrVersion()
     {
-        var cached = ScanAnalysisCacheEntry.FromGame(new Game(), DateTime.UtcNow);
+        var cached = ScanAnalysisCacheEntry.FromGame(new Game(), DeterministicClock.Frozen().UtcNow);
         var game = new Game { DlssNrOnAmdVersion = "2.1.0" };
 
         cached.ApplyTo(game);
@@ -88,7 +88,7 @@ public class ScanAnalysisCacheEntryTests
     [Fact]
     public void ApplyTo_ClearsFlagsThatAreNoLongerDetected()
     {
-        var cached = ScanAnalysisCacheEntry.FromGame(new Game(), DateTime.UtcNow);
+        var cached = ScanAnalysisCacheEntry.FromGame(new Game(), DeterministicClock.Frozen().UtcNow);
         var game = new Game
         {
             IsFsr4DllSwapped = true, IsAmdNrBridgeInstalled = true,

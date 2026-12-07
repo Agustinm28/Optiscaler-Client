@@ -68,7 +68,10 @@ public sealed class AntiCheatGatingTests : IDisposable
         Assert.False(service.DetectCapabilities(game).IsAntiCheatDetected);
 
         File.WriteAllText(script, "Install BattlEye anti-cheat");
-        File.SetLastWriteTimeUtc(script, DateTime.UtcNow.AddSeconds(5));
+        // Must be newer than the cache entry written by the first call, which uses wall-clock
+        // time. A far-future frozen value keeps the assertion deterministic.
+        File.SetLastWriteTimeUtc(script,
+            new DeterministicClock(new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc)).UtcNow);
 
         Assert.True(service.DetectCapabilities(game).IsAntiCheatDetected);
     }

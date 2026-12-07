@@ -9,15 +9,10 @@ namespace OptiscalerClient.Tests;
 /// Windows-style separators and a common top-level folder), not just hand-written strings.</summary>
 public sealed class Phase0ArchiveExtractionTests : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(), "optic-phase0-archive-" + Guid.NewGuid().ToString("N"));
+    private readonly TempDirectoryFixture _fixture = new("phase0-archive");
+    private string _root => _fixture.Root;
 
-    public Phase0ArchiveExtractionTests() => Directory.CreateDirectory(_root);
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_root, recursive: true); } catch { /* best effort */ }
-    }
+    public void Dispose() => _fixture.Dispose();
 
     private static MemoryStream CreateZip(params string[] entryNames)
     {
@@ -91,11 +86,9 @@ public sealed class Phase0ArchiveExtractionTests : IDisposable
             SafeArchivePath.ResolveWithCommonPrefix(_root, entryName, "OptiScaler/"));
     }
 
-    [Fact]
+    [PlatformFact(TestPlatform.Unix, "NTFS is case-insensitive by design.")]
     public void CommonPrefix_RejectsCaseVariantSiblingOnCaseSensitiveFilesystems()
     {
-        if (OperatingSystem.IsWindows()) return; // NTFS is case-insensitive by design
-
         using var zip = CreateZip("../OPTISCALER/evil.dll");
         using var archive = new ZipArchive(zip, ZipArchiveMode.Read);
         var entry = Assert.Single(archive.Entries);

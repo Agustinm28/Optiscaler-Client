@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 using System;
 using System.IO;
@@ -14,6 +22,9 @@ namespace OptiscalerClient.Helpers;
 /// <summary>
 /// Single guard for every archive entry extracted into a cache/game directory (zip-slip
 /// prevention). Kept BCL-only so it can be unit tested without Avalonia or the download stack.
+/// Archive entries use <see cref="PathContainment"/>'s shared rules; unlike SafePath's manifest
+/// paths they must resolve strictly below the destination (an entry naming the folder itself is
+/// rejected).
 /// </summary>
 public static class SafeArchivePath
 {
@@ -21,29 +32,19 @@ public static class SafeArchivePath
     {
         var normalized = Normalize(entryPath);
 
-        if (Path.IsPathRooted(normalized))
+        if (Path.IsPathRooted(normalized) || !string.IsNullOrEmpty(Path.GetPathRoot(normalized)))
             throw new InvalidOperationException($"Archive entry '{entryPath}' is an absolute path.");
 
-        // Keep the trailing separator on filesystem roots: trimming "C:\" to "C:" would make
-        // Path.Combine produce "C:file.dll", a drive-relative path outside the intended root.
-        var root = Path.GetFullPath(destinationDir);
-        var fullDest = Path.GetFullPath(Path.Combine(root, normalized));
-
-        // NTFS is case-insensitive; Linux filesystems are not. Using OrdinalIgnoreCase on Linux
-        // would accept a sibling such as <cache>/OPTISCALER/evil.dll as being inside <cache>/OptiScaler/.
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar) ||
-                                root.EndsWith(Path.AltDirectorySeparatorChar)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-        if (fullDest.Equals(root, comparison) ||
-            !fullDest.StartsWith(rootWithSeparator, comparison))
+        try
+        {
+            return PathContainment.ResolveUnderRoot(
+                destinationDir, normalized, allowRoot: false, paramName: "entryPath");
+        }
+        catch (ArgumentException)
+        {
             throw new InvalidOperationException(
                 $"Archive entry '{entryPath}' would extract outside destination directory.");
-
-        return fullDest;
+        }
     }
 
     /// <summary>

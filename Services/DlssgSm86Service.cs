@@ -844,93 +844,28 @@ namespace OptiscalerClient.Services
     }
 
     /// <summary>
-    /// Minimal line-preserving INI editor for dlssg_sm86.ini: changes one value in place and keeps
-    /// every comment, blank line and the file's line endings, so the documented factory INI stays
-    /// readable for users who tune it by hand.
+    /// Thin adapter over <see cref="IniDocument"/> for dlssg_sm86.ini: changes one value in place
+    /// and keeps every comment, blank line, BOM and the file's own line endings, so the documented
+    /// factory INI stays readable for users who tune it by hand.
     /// </summary>
     internal static class DlssgSm86Ini
     {
         public static string? GetValue(string path, string section, string key)
         {
             if (!File.Exists(path)) return null;
-            try
-            {
-                return ReadAll(path).FirstOrDefault(e =>
-                    string.Equals(e.Section, section, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
-            }
+            try { return IniDocument.Load(path).GetValue(section, key); }
             catch { return null; }
         }
 
-        public static List<(string Section, string Key, string Value)> ReadAll(string path)
-        {
-            var result = new List<(string, string, string)>();
-            string section = string.Empty;
-            foreach (var raw in File.ReadAllLines(path))
-            {
-                var line = raw.Trim();
-                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
-                if (line[0] == '[' && line.EndsWith(']')) { section = line[1..^1].Trim(); continue; }
-                var eq = line.IndexOf('=');
-                if (eq <= 0) continue;
-                result.Add((section, line[..eq].Trim(), line[(eq + 1)..].Trim()));
-            }
-            return result;
-        }
+        public static List<(string Section, string Key, string Value)> ReadAll(string path) =>
+            IniDocument.Load(path).Entries.Select(e => (e.Section, e.Key, e.Value)).ToList();
 
         public static void SetValue(string path, string section, string key, string value)
         {
-            // The factory INI is UTF-8 without a BOM; keep whichever form is on disk (an editor may
-            // have added one).
-            var bytes = File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>();
-            bool hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-            var text = Encoding.UTF8.GetString(bytes, hasBom ? 3 : 0, bytes.Length - (hasBom ? 3 : 0));
-            var newline = text.Contains("\r\n") ? "\r\n" : "\n";
-            var lines = text.Length == 0 ? new List<string>() : text.Split(newline).ToList();
-            bool endsWithNewline = text.EndsWith(newline);
-            if (endsWithNewline) lines.RemoveAt(lines.Count - 1);
-
-            int sectionStart = -1, sectionEnd = lines.Count; // [start, end) = lines after the header
-            for (int i = 0; i < lines.Count; i++)
-            {
-                var t = lines[i].Trim();
-                if (t.StartsWith('[') && t.EndsWith(']'))
-                {
-                    if (sectionStart >= 0) { sectionEnd = i; break; }
-                    if (string.Equals(t[1..^1].Trim(), section, StringComparison.OrdinalIgnoreCase))
-                        sectionStart = i + 1;
-                }
-            }
-
-            if (sectionStart < 0)
-            {
-                if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add(string.Empty);
-                lines.Add($"[{section}]");
-                lines.Add($"{key}={value}");
-            }
-            else
-            {
-                int insertAt = sectionStart;
-                bool replaced = false;
-                for (int i = sectionStart; i < sectionEnd; i++)
-                {
-                    var t = lines[i].Trim();
-                    if (t.Length == 0 || t[0] == ';' || t[0] == '#') continue;
-                    insertAt = i + 1;
-                    var eq = t.IndexOf('=');
-                    if (eq > 0 && string.Equals(t[..eq].Trim(), key, StringComparison.OrdinalIgnoreCase))
-                    {
-                        lines[i] = $"{key}={value}";
-                        replaced = true;
-                        break;
-                    }
-                }
-                if (!replaced) lines.Insert(insertAt, $"{key}={value}");
-            }
-
-            var output = new StringBuilder(string.Join(newline, lines));
-            if (endsWithNewline || text.Length == 0) output.Append(newline);
-            File.WriteAllText(path, output.ToString(), new UTF8Encoding(hasBom));
+            // The factory INI has no BOM; keep whichever form is on disk (an editor may add one).
+            var document = File.Exists(path) ? IniDocument.Load(path) : IniDocument.Empty();
+            document.SetValue(section, key, value, IniWriteOptions.DlssgSm86);
+            document.Save(path);
         }
     }
 }

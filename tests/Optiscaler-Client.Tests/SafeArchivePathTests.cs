@@ -55,11 +55,9 @@ public sealed class SafeArchivePathTests
         Assert.True(Path.IsPathFullyQualified(result));
     }
 
-    [Fact]
+    [PlatformFact(TestPlatform.Unix, "NTFS is intentionally case-insensitive.")]
     public void Resolve_DoesNotTreatCaseVariantSiblingAsInsideOnCaseSensitivePlatforms()
     {
-        if (OperatingSystem.IsWindows()) return; // NTFS is intentionally case-insensitive
-
         var root = Path.Combine(Path.GetTempPath(), "optic-case", "OptiScaler");
         // Resolves to a SIBLING of the root that differs only in casing. The old
         // OrdinalIgnoreCase containment check accepted it on Linux.
@@ -90,11 +88,9 @@ public sealed class SafeArchivePathTests
             SafeArchivePath.ResolveWithCommonPrefix(Root, entry, prefix));
     }
 
-    [Fact]
+    [PlatformFact(TestPlatform.Unix, "NTFS is case-insensitive by design.")]
     public void ResolveWithCommonPrefix_RejectsCaseVariantSiblingOnCaseSensitivePlatforms()
     {
-        if (OperatingSystem.IsWindows()) return;
-
         var root = Path.Combine(Path.GetTempPath(), "optic-case", "OptiScaler");
         // Mirrors the custom-import path: the old OrdinalIgnoreCase check let this land
         // in the case-variant sibling directory instead of the cache folder.

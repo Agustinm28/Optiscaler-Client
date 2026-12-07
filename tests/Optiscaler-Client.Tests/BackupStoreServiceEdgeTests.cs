@@ -25,23 +25,11 @@ namespace OptiscalerClient.Tests;
 
 public sealed class BackupStoreServiceEdgeTests : IDisposable
 {
-    private readonly HashSet<string> _tempDirs = new(StringComparer.Ordinal);
+    private readonly TempDirectoryFixture _fixture = new("backup-edge");
 
-    private string NewDir(string label)
-    {
-        var dir = Path.Combine(Path.GetTempPath(), $"optic-backup-edge-{label}-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        _tempDirs.Add(dir);
-        return dir;
-    }
+    private string NewDir(string label) => _fixture.NewDir(label);
 
-    public void Dispose()
-    {
-        foreach (var dir in _tempDirs)
-        {
-            try { Directory.Delete(dir, recursive: true); } catch { }
-        }
-    }
+    public void Dispose() => _fixture.Dispose();
 
     [Fact]
     public void FindBackupDirUnder_RejectsEmptyInvalidAndUncommittedRecords()
@@ -56,11 +44,9 @@ public sealed class BackupStoreServiceEdgeTests : IDisposable
         Assert.Null(store.FindBackupDirUnder(gameDir));
     }
 
-    [Fact]
+    [PlatformFact(TestPlatform.Unix, "NTFS is case-insensitive by design.")]
     public void FindBackupDirUnder_UsesPlatformCaseSensitiveMatching()
     {
-        if (OperatingSystem.IsWindows()) return; // NTFS is case-insensitive by design
-
         var root = NewDir("case-root");
         var installed = Path.Combine(root, "Installed");
         Directory.CreateDirectory(installed);

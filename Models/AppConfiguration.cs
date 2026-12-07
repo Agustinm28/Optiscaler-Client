@@ -78,6 +78,10 @@ namespace OptiscalerClient.Models
         public bool ScanEA { get; set; } = true;
         public bool ScanUbisoft { get; set; } = true;
         public bool ScanLutris { get; set; } = true;
+        /// <summary>Battle.net has no install manifest we can enumerate cheaply, so its registry
+        /// scan stays enabled by default — matching the unconditional scan this setting replaces.
+        /// GameScannerService is the consumer; the flag only gates its Battle.net task.</summary>
+        public bool ScanBattleNet { get; set; } = true;
         public List<string> CustomFolders { get; set; } = new();
         public UpscalerFilterMode UpscalerFilter { get; set; } = UpscalerFilterMode.ShowAll;
     }
@@ -415,9 +419,11 @@ namespace OptiscalerClient.Models
     }
 
     /// <summary>
-    /// A single OptiPatcher release entry stored in the local cache.
+    /// A release entry with the metadata every cached component has in common. The JSON property
+    /// names and order here are part of the on-disk cache contract: existing
+    /// *_cache.json files must keep deserializing and re-serialize byte-for-byte.
     /// </summary>
-    public class OptiPatcherReleaseEntry
+    public class ReleaseEntry
     {
         public string Version { get; set; } = string.Empty;
         public string? DownloadUrl { get; set; }
@@ -425,108 +431,99 @@ namespace OptiscalerClient.Models
     }
 
     /// <summary>
-    /// Local cache of OptiPatcher release metadata.
+    /// Generic release metadata cache. The concrete subclasses below exist only so the source
+    /// generated JSON context can name each cache type; their wire format is exactly
+    /// <c>{ "LastUpdated": ..., "Releases": [...] }</c>.
     /// </summary>
-    public class OptiPatcherReleasesCache
+    public class ReleaseCache<TEntry> where TEntry : ReleaseEntry
     {
         public DateTime LastUpdated { get; set; } = DateTime.MinValue;
-        public List<OptiPatcherReleaseEntry> Releases { get; set; } = new();
+        public List<TEntry> Releases { get; set; } = new();
+    }
+
+    /// <summary>
+    /// A single OptiPatcher release entry stored in the local cache.
+    /// </summary>
+    public class OptiPatcherReleaseEntry : ReleaseEntry
+    {
+    }
+
+    /// <summary>
+    /// Local cache of OptiPatcher release metadata.
+    /// </summary>
+    public class OptiPatcherReleasesCache : ReleaseCache<OptiPatcherReleaseEntry>
+    {
     }
 
     /// <summary>
     /// A single XeFGUnlock (XeSS Multi Frame Generation unlock plugin) release entry stored in
     /// the local cache.
     /// </summary>
-    public class XeFGUnlockReleaseEntry
+    public class XeFGUnlockReleaseEntry : ReleaseEntry
     {
-        public string Version { get; set; } = string.Empty;
-        public string? DownloadUrl { get; set; }
-        public bool IsLatest { get; set; }
     }
 
     /// <summary>
     /// Local cache of XeFGUnlock release metadata.
     /// </summary>
-    public class XeFGUnlockReleasesCache
+    public class XeFGUnlockReleasesCache : ReleaseCache<XeFGUnlockReleaseEntry>
     {
-        public DateTime LastUpdated { get; set; } = DateTime.MinValue;
-        public List<XeFGUnlockReleaseEntry> Releases { get; set; } = new();
     }
 
     /// <summary>
     /// A single HelixSR release entry stored in the local cache.
     /// </summary>
-    public class HelixSRReleaseEntry
+    public class HelixSRReleaseEntry : ReleaseEntry
     {
-        public string Version { get; set; } = string.Empty;
-        public string? DownloadUrl { get; set; }
-        public bool IsLatest { get; set; }
     }
 
     /// <summary>
     /// Local cache of HelixSR release metadata.
     /// </summary>
-    public class HelixSRReleasesCache
+    public class HelixSRReleasesCache : ReleaseCache<HelixSRReleaseEntry>
     {
-        public DateTime LastUpdated { get; set; } = DateTime.MinValue;
-        public List<HelixSRReleaseEntry> Releases { get; set; } = new();
     }
 
     /// <summary>
     /// A single Fakenvapi release entry stored in the local cache.
     /// </summary>
-    public class FakenvapiReleaseEntry
+    public class FakenvapiReleaseEntry : ReleaseEntry
     {
-        public string Version { get; set; } = string.Empty;
-        public string? DownloadUrl { get; set; }
-        public bool IsLatest { get; set; }
     }
 
     /// <summary>
     /// Local cache of Fakenvapi release metadata.
     /// </summary>
-    public class FakenvapiReleasesCache
+    public class FakenvapiReleasesCache : ReleaseCache<FakenvapiReleaseEntry>
     {
-        public DateTime LastUpdated { get; set; } = DateTime.MinValue;
-        public List<FakenvapiReleaseEntry> Releases { get; set; } = new();
     }
 
     /// <summary>
     /// A single DLSS Enabler mirror release entry stored in the local cache.
     /// Sourced from the Optiscaler-Client/OptiScaler-DlssEnabler unofficial mirror repo.
     /// </summary>
-    public class DlssEnablerMirrorReleaseEntry
+    public class DlssEnablerMirrorReleaseEntry : ReleaseEntry
     {
-        public string Version { get; set; } = string.Empty;
-        public string? DownloadUrl { get; set; }
-        public bool IsLatest { get; set; }
     }
 
     /// <summary>
     /// Local cache of DLSS Enabler mirror release metadata.
     /// </summary>
-    public class DlssEnablerMirrorReleasesCache
+    public class DlssEnablerMirrorReleasesCache : ReleaseCache<DlssEnablerMirrorReleaseEntry>
     {
-        public DateTime LastUpdated { get; set; } = DateTime.MinValue;
-        public List<DlssEnablerMirrorReleaseEntry> Releases { get; set; } = new();
     }
 
     /// <summary>
     /// A single NVIDIA Streamline SDK release entry stored in the local cache.
     /// </summary>
-    public class StreamlineReleaseEntry
+    public class StreamlineReleaseEntry : ReleaseEntry
     {
-        public string Version { get; set; } = string.Empty;
-        public string? DownloadUrl { get; set; }
-        public bool IsLatest { get; set; }
     }
 
     /// <summary>
     /// Local cache of Streamline SDK release metadata.
     /// </summary>
-    public class StreamlineReleasesCache
+    public class StreamlineReleasesCache : ReleaseCache<StreamlineReleaseEntry>
     {
-        public DateTime LastUpdated { get; set; } = DateTime.MinValue;
-        public List<StreamlineReleaseEntry> Releases { get; set; } = new();
     }
 }

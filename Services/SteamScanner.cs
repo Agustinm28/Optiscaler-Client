@@ -6,7 +6,7 @@ using ValveKeyValue;
 
 namespace OptiscalerClient.Services;
 
-public class SteamScanner : IGameScanner
+public class SteamScanner : GameScannerBase
 {
     private const string REGISTRY_PATH = @"SOFTWARE\Valve\Steam";
 
@@ -37,10 +37,7 @@ public class SteamScanner : IGameScanner
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CachedLibraryFolders> _libraryFolderCache =
         new(StringComparer.Ordinal);
 
-    public Task<List<Game>> ScanAsync(CancellationToken cancellationToken = default)
-    => Task.Run(() => Scan(cancellationToken), cancellationToken);
-
-    public List<Game> Scan(CancellationToken cancellationToken = default)
+    protected override List<Game> ScanCore(CancellationToken cancellationToken)
     {
         var games = new List<Game>();
         var installPath = GetSteamInstallPath();

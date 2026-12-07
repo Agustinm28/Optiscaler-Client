@@ -10,23 +10,11 @@ namespace OptiscalerClient.Tests;
 /// </summary>
 public sealed class RestoreRollbackSafetyTests : IDisposable
 {
-    private readonly List<string> _tempDirs = new();
+    private readonly TempDirectoryFixture _fixture = new("rollback-safety");
 
-    private string NewGameDir(string label)
-    {
-        var dir = TestAppEnvironment.NewGameDir(label);
-        Directory.CreateDirectory(dir);
-        _tempDirs.Add(dir);
-        return dir;
-    }
+    private string NewGameDir(string label) => _fixture.NewDir(label);
 
-    public void Dispose()
-    {
-        foreach (var dir in _tempDirs)
-        {
-            try { Directory.Delete(dir, recursive: true); } catch { }
-        }
-    }
+    public void Dispose() => _fixture.Dispose();
 
     [Fact]
     public void FailedRestore_KeepsBackupOnDiskUntilEveryOriginalIsRestored()

@@ -680,67 +680,18 @@ namespace OptiscalerClient.Services
 
         // ── OptiScaler.ini text editing ──────────────────────────────────────────────
         // Accepts both "Key=Value" and "Key = Value" (OptiScaler writes the latter when it saves its
-        // ini from its menu) and only replaces the value, keeping each line's own spacing.
+        // ini from its menu) and only replaces the value, keeping each line's own spacing. The
+        // layout rules live in IniDocument; these methods are thin string-in/string-out adapters
+        // so the bridge can keep applying changes in memory before writing the file once.
 
-        internal static string? GetIniValue(string text, string section, string key)
-        {
-            var lines = text.Split('\n');
-            var (start, end) = FindSection(lines, section);
-            if (start < 0) return null;
-            for (int i = start + 1; i < end; i++)
-                if (TryParseKeyLine(lines[i], key, out var valueStart))
-                    return lines[i].Substring(valueStart).Trim();
-            return null;
-        }
+        internal static string? GetIniValue(string text, string section, string key) =>
+            IniDocument.Parse(text).GetValue(section, key);
 
         internal static string SetIniValue(string text, string section, string key, string value)
         {
-            var newline = text.Contains("\r\n") ? "\r\n" : "\n";
-            var lines = text.Split('\n').ToList();
-            var (start, end) = FindSection(lines, section);
-            if (start < 0)
-                return text.TrimEnd() + newline + newline + $"[{section}]" + newline + $"{key}={value}" + newline;
-
-            for (int i = start + 1; i < end; i++)
-            {
-                if (!TryParseKeyLine(lines[i], key, out var valueStart)) continue;
-                var line = lines[i];
-                var cr = line.EndsWith('\r') ? "\r" : "";
-                var prefix = line.Substring(0, valueStart);
-                var afterEq = line.Substring(valueStart).TrimEnd('\r');
-                var leading = afterEq.Length - afterEq.TrimStart().Length;
-                lines[i] = prefix + afterEq.Substring(0, leading) + value + cr;
-                return string.Join('\n', lines);
-            }
-
-            lines.Insert(start + 1, $"{key}={value}" + (newline == "\r\n" ? "\r" : ""));
-            return string.Join('\n', lines);
-        }
-
-        /// <summary>Header index of <paramref name="section"/> and the index where its body ends (the
-        /// next header or the end of the file); (-1, -1) when absent.</summary>
-        private static (int Start, int End) FindSection(IList<string> lines, string section)
-        {
-            var header = $"[{section}]";
-            for (int i = 0; i < lines.Count; i++)
-            {
-                if (!lines[i].Trim().Equals(header, StringComparison.OrdinalIgnoreCase)) continue;
-                var end = i + 1;
-                while (end < lines.Count && !lines[end].TrimStart().StartsWith('[')) end++;
-                return (i, end);
-            }
-            return (-1, -1);
-        }
-
-        private static bool TryParseKeyLine(string line, string key, out int valueStart)
-        {
-            valueStart = -1;
-            var eq = line.IndexOf('=');
-            if (eq <= 0) return false;
-            var name = line.Substring(0, eq).Trim();
-            if (name.StartsWith(';') || !name.Equals(key, StringComparison.OrdinalIgnoreCase)) return false;
-            valueStart = eq + 1;
-            return true;
+            var document = IniDocument.Parse(text);
+            document.SetValue(section, key, value, IniWriteOptions.AmdNrBridge);
+            return document.ToText();
         }
 
         // ── Detection ────────────────────────────────────────────────────────────────

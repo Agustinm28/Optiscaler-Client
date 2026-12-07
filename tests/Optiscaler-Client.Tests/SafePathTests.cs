@@ -86,38 +86,22 @@ public class SafePathTests
     public void SanitizeSegment_NeutralizesSeparatorsAndTraversalSegments(string value, string expected)
         => Assert.Equal(expected, SafePath.SanitizeSegment(value));
 
-    [Fact]
+    [PlatformFact(TestPlatform.Unix, "Creating symlinks can require elevated rights on Windows.")]
     public void TryResolveUnderRootWithoutLinks_RejectsLinkBelowRoot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "optic-nolink-" + Guid.NewGuid().ToString("N"));
-        var outsideFile = Path.Combine(Path.GetTempPath(), "optic-outside-" + Guid.NewGuid().ToString("N") + ".dll");
+        using var fixture = new TempDirectoryFixture("nolink");
+        var root = Path.Combine(fixture.Root, "root");
         Directory.CreateDirectory(root);
+        var outsideFile = Path.Combine(fixture.Root, "outside.dll");
         File.WriteAllText(outsideFile, "outside");
         var linkPath = Path.Combine(root, "link.dll");
 
-        try
-        {
-            try
-            {
-                File.CreateSymbolicLink(linkPath, outsideFile);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
-            {
-                return; // Creating links needs elevated rights on some Windows machines.
-            }
+        File.CreateSymbolicLink(linkPath, outsideFile);
 
-            Assert.True(SafePath.TryResolveUnderRoot(root, "link.dll", out _));
-            Assert.False(SafePath.TryResolveUnderRootWithoutLinks(root, "link.dll", out var resolved));
-            Assert.Null(resolved);
-            Assert.True(SafePath.TryResolveUnderRootWithoutLinks(root, "nested/file.dll", out _));
-        }
-        finally
-        {
-            if (File.Exists(linkPath) || new FileInfo(linkPath).LinkTarget != null)
-                File.Delete(linkPath);
-            File.Delete(outsideFile);
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.True(SafePath.TryResolveUnderRoot(root, "link.dll", out _));
+        Assert.False(SafePath.TryResolveUnderRootWithoutLinks(root, "link.dll", out var resolved));
+        Assert.Null(resolved);
+        Assert.True(SafePath.TryResolveUnderRootWithoutLinks(root, "nested/file.dll", out _));
     }
 
     [Fact]

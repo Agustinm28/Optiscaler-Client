@@ -11,23 +11,11 @@ namespace OptiscalerClient.Tests;
 /// </summary>
 public sealed class BackupStoreServiceTests : IDisposable
 {
-    private readonly HashSet<string> _tempDirs = new(StringComparer.Ordinal);
+    private readonly TempDirectoryFixture _fixture = new("backup-store");
 
-    private string NewGameDir(string label)
-    {
-        var dir = TestAppEnvironment.NewGameDir(label);
-        Directory.CreateDirectory(dir);
-        _tempDirs.Add(dir);
-        return dir;
-    }
+    private string NewGameDir(string label) => _fixture.NewDir(label);
 
-    public void Dispose()
-    {
-        foreach (var dir in _tempDirs)
-        {
-            try { Directory.Delete(dir, recursive: true); } catch { }
-        }
-    }
+    public void Dispose() => _fixture.Dispose();
 
     [Fact]
     public void BackupThenRestore_OverwritesGameFileWithOriginalContent()
@@ -82,24 +70,17 @@ public sealed class BackupStoreServiceTests : IDisposable
         }
     }
 
-    [Fact]
+    [PlatformFact(TestPlatform.Unix, "Creating symlinks can require elevated rights on Windows.")]
     public void BackupAndRestore_RefuseLinksThatCrossTheirRoots()
     {
         var gameDir = NewGameDir("symlink-roots");
-        var outside = Path.Combine(Path.GetTempPath(), "optic-symlink-target-" + Guid.NewGuid().ToString("N") + ".dll");
+        var outside = Path.Combine(_fixture.Root, "outside-target.dll");
         File.WriteAllText(outside, "SECRET");
         var linkInGame = Path.Combine(gameDir, "linked.dll");
 
         try
         {
-            try
-            {
-                File.CreateSymbolicLink(linkInGame, outside);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
-            {
-                return; // Link creation requires elevated rights on some Windows machines.
-            }
+            File.CreateSymbolicLink(linkInGame, outside);
 
             var store = new BackupStoreService();
             Assert.False(store.BackupFile(gameDir, gameDir, "linked.dll"));
@@ -201,7 +182,6 @@ public sealed class BackupStoreServiceTests : IDisposable
         // check passes trivially and this test proves nothing.
         var sibling = root + "-evil";
         Directory.CreateDirectory(sibling);
-        _tempDirs.Add(sibling);
         var store = new BackupStoreService();
 
         store.SaveManifest(sibling, new InstallationManifest

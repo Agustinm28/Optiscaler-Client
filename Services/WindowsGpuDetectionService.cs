@@ -91,37 +91,12 @@ namespace OptiscalerClient.Services
         /// <summary>
         /// Gets the primary (first) GPU
         /// </summary>
-        public GpuInfo? GetPrimaryGPU()
-        {
-            var gpus = DetectGPUs();
-            return gpus.Length > 0 ? gpus[0] : null;
-        }
+        public GpuInfo? GetPrimaryGPU() => GpuSelectionPolicy.SelectPrimary(DetectGPUs());
 
         /// <summary>
         /// Gets the most powerful discrete GPU (prefers NVIDIA > AMD > Intel)
         /// </summary>
-        public GpuInfo? GetDiscreteGPU()
-        {
-            var gpus = DetectGPUs();
-
-            // Filter out integrated GPUs (usually have less VRAM)
-            var discreteGpus = gpus.Where(g => g.VideoMemoryBytes > 2L * 1024 * 1024 * 1024).ToArray(); // > 2GB
-
-            if (discreteGpus.Length == 0)
-                return gpus.Length > 0 ? gpus[0] : null;
-
-            // Prefer NVIDIA, then AMD, then Intel
-            var nvidia = discreteGpus.FirstOrDefault(g => g.Vendor == GpuVendor.NVIDIA);
-            if (nvidia != null) return nvidia;
-
-            var amd = discreteGpus.FirstOrDefault(g => g.Vendor == GpuVendor.AMD);
-            if (amd != null) return amd;
-
-            var intel = discreteGpus.FirstOrDefault(g => g.Vendor == GpuVendor.Intel);
-            if (intel != null) return intel;
-
-            return discreteGpus[0];
-        }
+        public GpuInfo? GetDiscreteGPU() => GpuSelectionPolicy.SelectDiscrete(DetectGPUs());
 
         /// <summary>
         /// Detects GPU vendor from the GPU name string
@@ -170,32 +145,12 @@ namespace OptiscalerClient.Services
         /// <summary>
         /// Checks if the system has a specific GPU vendor
         /// </summary>
-        public bool HasGPU(GpuVendor vendor)
-        {
-            var gpus = DetectGPUs();
-            return gpus.Any(g => g.Vendor == vendor);
-        }
+        public bool HasGPU(GpuVendor vendor) => GpuSelectionPolicy.HasVendor(DetectGPUs(), vendor);
 
         /// <summary>
         /// Gets a user-friendly description of the GPU setup
         /// </summary>
-        public string GetGPUDescription()
-        {
-            var gpus = DetectGPUs();
-
-            if (gpus.Length == 0)
-                return "No GPU detected";
-
-            if (gpus.Length == 1)
-                return $"{GetVendorIcon(gpus[0].Vendor)} {gpus[0].Name}";
-
-            // Multiple GPUs
-            var discrete = GetDiscreteGPU();
-            if (discrete != null)
-                return $"{GetVendorIcon(discrete.Vendor)} {discrete.Name} (+{gpus.Length - 1} more)";
-
-            return $"{gpus.Length} GPUs detected";
-        }
+        public string GetGPUDescription() => GpuSelectionPolicy.Describe(DetectGPUs());
 
         /// <summary>
         /// Gets the best available video memory in bytes for a given GPU
@@ -359,20 +314,6 @@ namespace OptiscalerClient.Services
                 System.Diagnostics.Debug.WriteLine($"[GPU] Registry memory conversion failed: {ex.Message}");
                 return 0;
             }
-        }
-
-        /// <summary>
-        /// Gets an emoji/icon for the GPU vendor
-        /// </summary>
-        private string GetVendorIcon(GpuVendor vendor)
-        {
-            return vendor switch
-            {
-                GpuVendor.NVIDIA => "🟢",
-                GpuVendor.AMD => "🔴",
-                GpuVendor.Intel => "🔵",
-                _ => "⚪"
-            };
         }
     }
 }

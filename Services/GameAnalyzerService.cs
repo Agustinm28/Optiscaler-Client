@@ -270,7 +270,7 @@ public class GameAnalyzerService
                     try
                     {
                         var manifestJson = File.ReadAllText(manifestFiles[0]);
-                        var manifest = System.Text.Json.JsonSerializer.Deserialize<Models.InstallationManifest>(manifestJson);
+                        var manifest = AppJson.Deserialize<Models.InstallationManifest>(manifestJson);
                         if (manifest != null)
                         {
                             // Only a committed manifest should be treated as a valid installation.
@@ -671,7 +671,7 @@ public class GameAnalyzerService
                     if (File.Exists(legacy)) File.Delete(legacy);
                 if (!File.Exists(_diskCachePath)) return;
                 var json = File.ReadAllText(_diskCachePath);
-                var loaded = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, ScanAnalysisCacheEntry>>(json);
+                var loaded = AppJson.Deserialize<Dictionary<string, ScanAnalysisCacheEntry>>(json);
                 if (loaded == null) return;
 
                 foreach (var kv in loaded)
@@ -697,7 +697,7 @@ public class GameAnalyzerService
             }
             var dir = Path.GetDirectoryName(_diskCachePath)!;
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            var json = System.Text.Json.JsonSerializer.Serialize(snapshot);
+            var json = AppJson.Serialize(snapshot);
             File.WriteAllText(_diskCachePath, json);
             DebugWindow.Log($"[Analyzer] Flushed {snapshot.Count} cache entries to disk.");
         }

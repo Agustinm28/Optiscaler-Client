@@ -1500,70 +1500,19 @@ namespace OptiscalerClient.Services
         // ── OptiPatcher cache ─────────────────────────────────────────────────────
 
         private void LoadOptiPatcherCache()
-        {
-            if (_optiPatcherCache.Releases.Count > 0) return;
-            var file = Path.Combine(_baseDir, "optipatcher_cache.json");
-            if (!File.Exists(file)) return;
-            try
-            {
-                var json = File.ReadAllText(file);
-                var loaded = JsonSerializer.Deserialize(json, OptimizerContext.Default.OptiPatcherReleasesCache);
-                if (loaded != null)
-                {
-                    _optiPatcherCache = loaded;
-                    RebuildInMemoryOptiPatcherCache();
-                    DebugWindow.Log($"[OptiPatcherCache] Loaded {_optiPatcherCache.Releases.Count} entries from local cache.");
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[OptiPatcherCache] Failed to load: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Load(_optiPatcherCache,
+                Path.Combine(_baseDir, "optipatcher_cache.json"), "OptiPatcherCache",
+                RebuildInMemoryOptiPatcherCache);
 
         private void SaveOptiPatcherCache()
-        {
-            try
-            {
-                var file = Path.Combine(_baseDir, "optipatcher_cache.json");
-                var json = JsonSerializer.Serialize(_optiPatcherCache, OptimizerContext.Default.OptiPatcherReleasesCache);
-                File.WriteAllText(file, json);
-                DebugWindow.Log($"[OptiPatcherCache] Saved {_optiPatcherCache.Releases.Count} entries.");
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[OptiPatcherCache] Failed to save: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Save(_optiPatcherCache,
+                Path.Combine(_baseDir, "optipatcher_cache.json"), "OptiPatcherCache");
 
         /// <summary>Merges a freshly fetched OptiPatcher listing into the persistent cache — add new,
         /// never remove old. Shared by CheckForUpdatesAsync and ResolveLatestOptiPatcherVersionAsync.</summary>
         private void MergeOptiPatcherReleases(System.Collections.Generic.List<OptiPatcherReleaseEntry> fetched)
-        {
-            if (fetched.Count == 0) return;
-
-            var existing = new System.Collections.Generic.HashSet<string>(
-                _optiPatcherCache.Releases.Select(r => r.Version), StringComparer.OrdinalIgnoreCase);
-            foreach (var e in _optiPatcherCache.Releases) e.IsLatest = false;
-            foreach (var entry in fetched)
-            {
-                if (!existing.Contains(entry.Version))
-                    _optiPatcherCache.Releases.Add(entry);
-                else
-                {
-                    var ex = _optiPatcherCache.Releases.FirstOrDefault(
-                        r => string.Equals(r.Version, entry.Version, StringComparison.OrdinalIgnoreCase));
-                    if (ex != null)
-                    {
-                        if (string.IsNullOrEmpty(ex.DownloadUrl)) ex.DownloadUrl = entry.DownloadUrl;
-                        ex.IsLatest = entry.IsLatest;
-                    }
-                }
-            }
-            _optiPatcherCache.LastUpdated = DateTime.Now;
-            SaveOptiPatcherCache();
-            RebuildInMemoryOptiPatcherCache();
-        }
+            => ReleaseCacheStore.Merge(_optiPatcherCache, fetched,
+                SaveOptiPatcherCache, RebuildInMemoryOptiPatcherCache);
 
         /// <summary>Same on-demand "latest" resolution as ResolveLatestStreamlineVersionAsync.</summary>
         public async Task<string?> ResolveLatestOptiPatcherVersionAsync()
@@ -1604,71 +1553,20 @@ namespace OptiscalerClient.Services
         // Latest-only, no version picker — see ComponentManagementService.LatestXeFGUnlockVersion.
 
         private void LoadXeFGUnlockCache()
-        {
-            if (_xeFGUnlockCache.Releases.Count > 0) return;
-            var file = Path.Combine(_baseDir, "xefgunlock_cache.json");
-            if (!File.Exists(file)) return;
-            try
-            {
-                var json = File.ReadAllText(file);
-                var loaded = JsonSerializer.Deserialize(json, OptimizerContext.Default.XeFGUnlockReleasesCache);
-                if (loaded != null)
-                {
-                    _xeFGUnlockCache = loaded;
-                    RebuildInMemoryXeFGUnlockCache();
-                    DebugWindow.Log($"[XeFGUnlockCache] Loaded {_xeFGUnlockCache.Releases.Count} entries from local cache.");
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[XeFGUnlockCache] Failed to load: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Load(_xeFGUnlockCache,
+                Path.Combine(_baseDir, "xefgunlock_cache.json"), "XeFGUnlockCache",
+                RebuildInMemoryXeFGUnlockCache);
 
         private void SaveXeFGUnlockCache()
-        {
-            try
-            {
-                var file = Path.Combine(_baseDir, "xefgunlock_cache.json");
-                var json = JsonSerializer.Serialize(_xeFGUnlockCache, OptimizerContext.Default.XeFGUnlockReleasesCache);
-                File.WriteAllText(file, json);
-                DebugWindow.Log($"[XeFGUnlockCache] Saved {_xeFGUnlockCache.Releases.Count} entries.");
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[XeFGUnlockCache] Failed to save: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Save(_xeFGUnlockCache,
+                Path.Combine(_baseDir, "xefgunlock_cache.json"), "XeFGUnlockCache");
 
         /// <summary>Merges a freshly fetched XeFGUnlock listing into the persistent cache (add new,
         /// never remove old) and refreshes the in-memory latest tag. Shared by CheckForUpdatesAsync's
         /// startup batch and ResolveLatestXeFGUnlockVersionAsync's on-demand fetch.</summary>
         private void MergeXeFGUnlockReleases(System.Collections.Generic.List<XeFGUnlockReleaseEntry> fetched)
-        {
-            if (fetched.Count == 0) return;
-
-            var existing = new System.Collections.Generic.HashSet<string>(
-                _xeFGUnlockCache.Releases.Select(r => r.Version), StringComparer.OrdinalIgnoreCase);
-            foreach (var e in _xeFGUnlockCache.Releases) e.IsLatest = false;
-            foreach (var entry in fetched)
-            {
-                if (!existing.Contains(entry.Version))
-                    _xeFGUnlockCache.Releases.Add(entry);
-                else
-                {
-                    var ex = _xeFGUnlockCache.Releases.FirstOrDefault(
-                        r => string.Equals(r.Version, entry.Version, StringComparison.OrdinalIgnoreCase));
-                    if (ex != null)
-                    {
-                        if (string.IsNullOrEmpty(ex.DownloadUrl)) ex.DownloadUrl = entry.DownloadUrl;
-                        ex.IsLatest = entry.IsLatest;
-                    }
-                }
-            }
-            _xeFGUnlockCache.LastUpdated = DateTime.Now;
-            SaveXeFGUnlockCache();
-            RebuildInMemoryXeFGUnlockCache();
-        }
+            => ReleaseCacheStore.Merge(_xeFGUnlockCache, fetched,
+                SaveXeFGUnlockCache, RebuildInMemoryXeFGUnlockCache);
 
         /// <summary>Same on-demand "latest" resolution as ResolveLatestStreamlineVersionAsync: the
         /// startup fetch can be skipped by the cooldown or lost to GitHub's rate limit, and there is
@@ -1692,70 +1590,19 @@ namespace OptiscalerClient.Services
         // ── Fakenvapi cache ───────────────────────────────────────────────────────
 
         private void LoadFakenvapiCache()
-        {
-            if (_fakenvapiCache.Releases.Count > 0) return;
-            var file = Path.Combine(_baseDir, "fakenvapi_cache.json");
-            if (!File.Exists(file)) return;
-            try
-            {
-                var json = File.ReadAllText(file);
-                var loaded = JsonSerializer.Deserialize(json, OptimizerContext.Default.FakenvapiReleasesCache);
-                if (loaded != null)
-                {
-                    _fakenvapiCache = loaded;
-                    RebuildInMemoryFakenvapiCache();
-                    DebugWindow.Log($"[FakenvapiCache] Loaded {_fakenvapiCache.Releases.Count} entries from local cache.");
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[FakenvapiCache] Failed to load: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Load(_fakenvapiCache,
+                Path.Combine(_baseDir, "fakenvapi_cache.json"), "FakenvapiCache",
+                RebuildInMemoryFakenvapiCache);
 
         private void SaveFakenvapiCache()
-        {
-            try
-            {
-                var file = Path.Combine(_baseDir, "fakenvapi_cache.json");
-                var json = JsonSerializer.Serialize(_fakenvapiCache, OptimizerContext.Default.FakenvapiReleasesCache);
-                File.WriteAllText(file, json);
-                DebugWindow.Log($"[FakenvapiCache] Saved {_fakenvapiCache.Releases.Count} entries.");
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[FakenvapiCache] Failed to save: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Save(_fakenvapiCache,
+                Path.Combine(_baseDir, "fakenvapi_cache.json"), "FakenvapiCache");
 
         /// <summary>Merges a freshly fetched Fakenvapi listing into the persistent cache — add new,
         /// never remove old. Shared by CheckForUpdatesAsync and ResolveLatestFakenvapiVersionAsync.</summary>
         private void MergeFakenvapiReleases(System.Collections.Generic.List<FakenvapiReleaseEntry> fetched)
-        {
-            if (fetched.Count == 0) return;
-
-            var existing = new System.Collections.Generic.HashSet<string>(
-                _fakenvapiCache.Releases.Select(r => r.Version), StringComparer.OrdinalIgnoreCase);
-            foreach (var e in _fakenvapiCache.Releases) e.IsLatest = false;
-            foreach (var entry in fetched)
-            {
-                if (!existing.Contains(entry.Version))
-                    _fakenvapiCache.Releases.Add(entry);
-                else
-                {
-                    var ex = _fakenvapiCache.Releases.FirstOrDefault(
-                        r => string.Equals(r.Version, entry.Version, StringComparison.OrdinalIgnoreCase));
-                    if (ex != null)
-                    {
-                        if (string.IsNullOrEmpty(ex.DownloadUrl)) ex.DownloadUrl = entry.DownloadUrl;
-                        ex.IsLatest = entry.IsLatest;
-                    }
-                }
-            }
-            _fakenvapiCache.LastUpdated = DateTime.Now;
-            SaveFakenvapiCache();
-            RebuildInMemoryFakenvapiCache();
-        }
+            => ReleaseCacheStore.Merge(_fakenvapiCache, fetched,
+                SaveFakenvapiCache, RebuildInMemoryFakenvapiCache);
 
         /// <summary>Same on-demand "latest" resolution as ResolveLatestStreamlineVersionAsync.</summary>
         public async Task<string?> ResolveLatestFakenvapiVersionAsync()
@@ -1798,43 +1645,13 @@ namespace OptiscalerClient.Services
         }
 
         private void LoadHelixSRCache()
-        {
-            if (_helixSRCache.Releases.Count > 0) return;
-            try
-            {
-                var file = Path.Combine(_baseDir, "helixsr_cache.json");
-                if (File.Exists(file))
-                {
-                    var json = File.ReadAllText(file);
-                    var loaded = JsonSerializer.Deserialize(json, OptimizerContext.Default.HelixSRReleasesCache);
-                    if (loaded != null)
-                    {
-                        _helixSRCache = loaded;
-                        RebuildInMemoryHelixSRCache();
-                        DebugWindow.Log($"[HelixSRCache] Loaded {_helixSRCache.Releases.Count} entries from local cache.");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[HelixSRCache] Failed to load: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Load(_helixSRCache,
+                Path.Combine(_baseDir, "helixsr_cache.json"), "HelixSRCache",
+                RebuildInMemoryHelixSRCache);
 
         private void SaveHelixSRCache()
-        {
-            try
-            {
-                var file = Path.Combine(_baseDir, "helixsr_cache.json");
-                var json = JsonSerializer.Serialize(_helixSRCache, OptimizerContext.Default.HelixSRReleasesCache);
-                File.WriteAllText(file, json);
-                DebugWindow.Log($"[HelixSRCache] Saved {_helixSRCache.Releases.Count} entries.");
-            }
-            catch (Exception ex)
-            {
-                DebugWindow.Log($"[HelixSRCache] Failed to save: {ex.Message}");
-            }
-        }
+            => ReleaseCacheStore.Save(_helixSRCache,
+                Path.Combine(_baseDir, "helixsr_cache.json"), "HelixSRCache");
 
         private void RebuildInMemoryHelixSRCache()
         {

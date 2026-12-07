@@ -30,7 +30,8 @@ public sealed class SteamLaunchOptionsFileSystemTests : IDisposable
 {
     private const string AppId = "1091500";
     private const string Launcher = "'/home/me/.local/share/Steam/dlssnr-linux/launch.sh'";
-    private readonly string _home;
+    private readonly TempDirectoryFixture _fixture = new("steam");
+    private string _home => _fixture.Root;
 
     private const string VdfWithApp = """
         "UserLocalConfigStore"
@@ -72,16 +73,7 @@ public sealed class SteamLaunchOptionsFileSystemTests : IDisposable
         }
         """;
 
-    public SteamLaunchOptionsFileSystemTests()
-    {
-        _home = Path.Combine(Path.GetTempPath(), "optic-steam-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_home);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_home, recursive: true); } catch { }
-    }
+    public void Dispose() => _fixture.Dispose();
 
     [Fact]
     public void TryAddLauncher_UpdatesEveryAccountThatHasTheGameAndCreatesBackup()
@@ -121,8 +113,9 @@ public sealed class SteamLaunchOptionsFileSystemTests : IDisposable
     [Fact]
     public void TryAddLauncher_UsesMostRecentConfigWhenNoAccountListsTheGame()
     {
-        var older = WriteConfig(1, VdfWithoutApp, DateTime.UtcNow.AddDays(-2));
-        var recent = WriteConfig(2, VdfWithoutApp, DateTime.UtcNow.AddDays(-1));
+        var clock = DeterministicClock.Frozen();
+        var older = WriteConfig(1, VdfWithoutApp, clock.Offset(TimeSpan.FromDays(-2)));
+        var recent = WriteConfig(2, VdfWithoutApp, clock.Offset(TimeSpan.FromDays(-1)));
 
         var ok = SteamLaunchOptionsService.TryAddLauncher(AppId, Launcher, null, _home, out var options);
 

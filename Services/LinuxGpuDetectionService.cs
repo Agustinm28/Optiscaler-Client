@@ -27,7 +27,7 @@ public class LinuxGpuDetectionService : IGpuDetectionService
     // Virtual so tests can supply a fixed GPU list to the selection helpers below.
     public virtual GpuInfo[] DetectGPUs() => DetectGPUs(forceRefresh: false);
 
-    public virtual GpuInfo[] DetectGPUs(bool forceRefresh)
+    private GpuInfo[] DetectGPUs(bool forceRefresh)
     {
         lock (_gpuCacheLock)
         {
@@ -526,90 +526,11 @@ public class LinuxGpuDetectionService : IGpuDetectionService
         }
     }
 
-    public GpuInfo[] Refresh() => RefreshGPUs();
-    public GpuInfo[] RefreshCache() => RefreshGPUs();
-    public GpuInfo[] InvalidateCache() => RefreshGPUs();
-    public GpuInfo[] ClearCache() => RefreshGPUs();
-    public GpuInfo[] ResetCache() => RefreshGPUs();
-    public GpuInfo[] Reload() => RefreshGPUs();
-    public GpuInfo[] ReloadGPUs() => RefreshGPUs();
-    public GpuInfo[] Invalidate() => RefreshGPUs();
-    public GpuInfo[] Clear() => RefreshGPUs();
-    public GpuInfo[] Reset() => RefreshGPUs();
-    public GpuInfo[] RefreshGpuCache() => RefreshGPUs();
-    public GpuInfo[] RefreshGpus() => RefreshGPUs();
+    public GpuInfo? GetPrimaryGPU() => GpuSelectionPolicy.SelectPrimary(DetectGPUs());
 
-    public GpuInfo[] RefreshGPUs()
-    {
-        lock (_gpuCacheLock)
-        {
-            _cachedGpus = null;
-            _hasCachedGpus = false;
-            _cacheTimestampUtc = default;
-            _nvidiaSmiEntries = null;
-        }
+    public GpuInfo? GetDiscreteGPU() => GpuSelectionPolicy.SelectDiscrete(DetectGPUs());
 
-        return DetectGPUs(forceRefresh: true);
-    }
+    public bool HasGPU(GpuVendor vendor) => GpuSelectionPolicy.HasVendor(DetectGPUs(), vendor);
 
-    public GpuInfo[] Refresh(bool forceRefresh)
-        => forceRefresh ? RefreshGPUs() : DetectGPUs();
-
-    public GpuInfo[] RefreshGpu(bool forceRefresh)
-        => forceRefresh ? RefreshGPUs() : DetectGPUs();
-
-    public GpuInfo[] RefreshCachedGPUs() => RefreshGPUs();
-
-    public GpuInfo[] GetCachedGPUs() => DetectGPUs();
-
-    public GpuInfo[] DetectGPUsCached() => DetectGPUs();
-
-    public GpuInfo? GetPrimaryGPU()
-    {
-        var gpus = DetectGPUs();
-        return gpus.Length > 0 ? gpus[0] : null;
-    }
-
-    public GpuInfo? GetDiscreteGPU()
-    {
-        var gpus = DetectGPUs();
-        var discreteGpus = gpus.Where(g => g.VideoMemoryBytes > 2L * 1024 * 1024 * 1024).ToArray();
-
-        if (discreteGpus.Length == 0)
-            return gpus.Length > 0 ? gpus[0] : null;
-
-        return discreteGpus.FirstOrDefault(g => g.Vendor == GpuVendor.NVIDIA)
-            ?? discreteGpus.FirstOrDefault(g => g.Vendor == GpuVendor.AMD)
-            ?? discreteGpus[0];
-    }
-
-    public bool HasGPU(GpuVendor vendor)
-    {
-        return DetectGPUs().Any(g => g.Vendor == vendor);
-    }
-
-    public string GetGPUDescription()
-    {
-        var gpus = DetectGPUs();
-
-        if (gpus.Length == 0)
-            return "No GPU detected";
-
-        if (gpus.Length == 1)
-            return $"{GetVendorIcon(gpus[0].Vendor)} {gpus[0].Name}";
-
-        var discrete = GetDiscreteGPU();
-        if (discrete != null)
-            return $"{GetVendorIcon(discrete.Vendor)} {discrete.Name} (+{gpus.Length - 1} more)";
-
-        return $"{gpus.Length} GPUs detected";
-    }
-
-    private static string GetVendorIcon(GpuVendor vendor) => vendor switch
-    {
-        GpuVendor.NVIDIA => "🟢",
-        GpuVendor.AMD => "🔴",
-        GpuVendor.Intel => "🔵",
-        _ => "⚪"
-    };
+    public string GetGPUDescription() => GpuSelectionPolicy.Describe(DetectGPUs());
 }

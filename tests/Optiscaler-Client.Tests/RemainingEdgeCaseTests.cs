@@ -28,18 +28,13 @@ namespace OptiscalerClient.Tests;
 [Collection("CachedIniProbe")] // shares the static ComponentManagementService.CacheRootOverride
 public sealed class RemainingEdgeCaseTests : IDisposable
 {
-    private readonly string _tempDir;
-
-    public RemainingEdgeCaseTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "optic-edge-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_tempDir);
-    }
+    private readonly TempDirectoryFixture _fixture = new("edge");
+    private string _tempDir => _fixture.Root;
 
     public void Dispose()
     {
         ComponentManagementService.CacheRootOverride = null;
-        try { Directory.Delete(_tempDir, recursive: true); } catch { }
+        _fixture.Dispose();
     }
 
     [Fact]
@@ -94,7 +89,8 @@ public sealed class RemainingEdgeCaseTests : IDisposable
 
         Assert.True(service.DetectCapabilities(game).HasStreamline);
 
-        File.SetLastWriteTimeUtc(gameDir, DateTime.UtcNow.AddMinutes(1));
+        var clock = DeterministicClock.Frozen();
+        File.SetLastWriteTimeUtc(gameDir, clock.Offset(TimeSpan.FromMinutes(1)));
         File.WriteAllText(Path.Combine(gameDir, "nvngx_dlssg.dll"), "native");
         Assert.True(service.DetectCapabilities(game).HasNativeDlssG);
     }
@@ -114,13 +110,13 @@ public sealed class RemainingEdgeCaseTests : IDisposable
     }
 
     [Fact]
-    public void CachedIniProbe_ReturnsFalseWhenReleaseIsNotDownloaded()
+    public void UsesNightlyFrameGenerationSchema_FallsBackToVersionRuleWhenReleaseIsNotCached()
     {
+        // No OptiScaler.ini under the empty cache: the private probe reports false, so the public
+        // API must fall back to the version-number rule instead of claiming an unknown schema.
         ComponentManagementService.CacheRootOverride = _tempDir;
-        var game = new Game { Name = "NoIni", InstallPath = Path.Combine(_tempDir, "no-game") };
 
-        var capabilities = new FrameGenerationConfigurationService().DetectCapabilities(game);
-
-        Assert.NotNull(capabilities);
+        Assert.False(FrameGenerationConfigurationService.UsesNightlyFrameGenerationSchema("0.9.6"));
+        Assert.True(FrameGenerationConfigurationService.UsesNightlyFrameGenerationSchema("0.10.0"));
     }
 }

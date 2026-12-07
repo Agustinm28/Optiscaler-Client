@@ -8,21 +8,18 @@ public sealed class DownloadIntegrityTests : IDisposable
     // SHA-256("abc")
     private const string AbcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-    private readonly string _dir = Path.Combine(
-        Path.GetTempPath(), "optic-integrity-" + Guid.NewGuid().ToString("N"));
+    private readonly TempDirectoryFixture _fixture = new("integrity");
+    private readonly string _dir;
     private readonly string _file;
 
     public DownloadIntegrityTests()
     {
-        Directory.CreateDirectory(_dir);
+        _dir = _fixture.Root;
         _file = Path.Combine(_dir, "payload.dll");
         File.WriteAllText(_file, "abc");
     }
 
-    public void Dispose()
-    {
-        try { Directory.Delete(_dir, recursive: true); } catch { }
-    }
+    public void Dispose() => _fixture.Dispose();
 
     [Fact]
     public void VerifySizeAndHash_AcceptsMatchingPinnedValuesIgnoringHashCase()

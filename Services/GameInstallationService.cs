@@ -3392,7 +3392,8 @@ namespace OptiscalerClient.Services
 
         /// <summary>
         /// Modifies a setting within the given section of OptiScaler.ini, inserting the section
-        /// and/or key if either is missing.
+        /// and/or key if either is missing. Thin adapter over <see cref="IniDocument"/>; the
+        /// deliberate last-resort fallback still replaces an unreadable file with a minimal one.
         /// </summary>
         private void ModifyOptiScalerIni(string gameDir, string key, string value, string section = "General")
         {
@@ -3409,62 +3410,14 @@ namespace OptiscalerClient.Services
 
             try
             {
-                var lines = File.ReadAllLines(iniPath).ToList();
-                bool keyFound = false;
-                bool inTargetSection = false;
-
-                for (int i = 0; i < lines.Count; i++)
-                {
-                    var line = lines[i].Trim();
-
-                    // Check if we're in the target section
-                    if (line.Equals(sectionHeader, StringComparison.OrdinalIgnoreCase))
-                    {
-                        inTargetSection = true;
-                        continue;
-                    }
-
-                    // Check if we've moved to another section
-                    if (line.StartsWith("[") && !line.Equals(sectionHeader, StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (inTargetSection && !keyFound)
-                        {
-                            // Insert the key before the next section
-                            lines.Insert(i, $"{key}={value}");
-                            keyFound = true;
-                            break;
-                        }
-                        inTargetSection = false;
-                    }
-
-                    // If we're in the target section and found the key, update it
-                    if (inTargetSection && line.StartsWith($"{key}=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        lines[i] = $"{key}={value}";
-                        keyFound = true;
-                        break;
-                    }
-                }
-
-                // If key wasn't found, add it to the end of the target section or create it
-                if (!keyFound)
-                {
-                    if (inTargetSection)
-                    {
-                        lines.Add($"{key}={value}");
-                    }
-                    else
-                    {
-                        // Add the section if it doesn't exist
-                        lines.Add(sectionHeader);
-                        lines.Add($"{key}={value}");
-                    }
-                }
-
-                File.WriteAllLines(iniPath, lines);
+                var document = IniDocument.Load(iniPath);
+                document.SetValue(section, key, value, IniWriteOptions.OptiScaler);
+                document.Save(iniPath);
             }
             catch (Exception ex)
             {
+                // Intentional full rewrite: a corrupt/locked INI must not block an install, and
+                // VerifyIniSettings will report it if the game's config ends up different.
                 DebugWindow.Log($"[Install] Failed to modify OptiScaler.ini, creating new: {ex.Message}");
                 File.WriteAllText(iniPath, $"{sectionHeader}\n{key}={value}\n");
             }
@@ -3530,16 +3483,8 @@ namespace OptiscalerClient.Services
             if (!File.Exists(iniPath)) return result;
             try
             {
-                string section = "";
-                foreach (var raw in File.ReadLines(iniPath))
-                {
-                    var line = raw.Trim();
-                    if (line.Length == 0 || line.StartsWith(';')) continue;
-                    if (line.StartsWith('[') && line.EndsWith(']')) { section = line[1..^1]; continue; }
-                    var eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    result.TryAdd(IniEntryId(section, line[..eq].Trim()), line[(eq + 1)..].Trim());
-                }
+                foreach (var entry in IniDocument.Load(iniPath).Entries)
+                    result.TryAdd(IniEntryId(entry.Section, entry.Key), entry.Value);
             }
             catch (Exception ex)
             {

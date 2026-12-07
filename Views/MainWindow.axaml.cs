@@ -2812,8 +2812,8 @@ namespace OptiscalerClient.Views
             _editorSectionBorders.Clear();
 
             string schemaFileName = _editorIsEasyMode ? "easy_profile_editor_schema.json" : "profile_editor_schema.json";
-            string schemaPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "configs", schemaFileName);
-            if (!File.Exists(schemaPath))
+            // Single asset loader also treats an unreadable/corrupt file as "not found".
+            if (!AssetConfigLoader.Instance.TryRead(schemaFileName, out var json))
             {
                 sectionsWrap.Children.Add(new TextBlock { Text = $"Error: Settings schema file not found: {schemaFileName}" });
                 return;
@@ -2821,7 +2821,6 @@ namespace OptiscalerClient.Views
 
             try
             {
-                var json = File.ReadAllText(schemaPath);
                 _editorSchema = JsonSerializer.Deserialize<SettingsSchema>(json);
             }
             catch (Exception ex)
@@ -3131,12 +3130,11 @@ namespace OptiscalerClient.Views
             if (_editorProfile == null) return;
             try
             {
-                var easyPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "configs", "easy_profile_editor_schema.json");
-                var masterPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "configs", "profile_editor_schema.json");
-                if (!File.Exists(easyPath) || !File.Exists(masterPath)) return;
+                if (!AssetConfigLoader.Instance.TryRead("easy_profile_editor_schema.json", out var easyJson) ||
+                    !AssetConfigLoader.Instance.TryRead("profile_editor_schema.json", out var masterJson)) return;
 
-                var easySchema = JsonSerializer.Deserialize<SettingsSchema>(File.ReadAllText(easyPath));
-                var masterSchema = JsonSerializer.Deserialize<SettingsSchema>(File.ReadAllText(masterPath));
+                var easySchema = JsonSerializer.Deserialize<SettingsSchema>(easyJson);
+                var masterSchema = JsonSerializer.Deserialize<SettingsSchema>(masterJson);
                 if (easySchema?.Sections == null || masterSchema?.Sections == null) return;
 
                 // key -> canonical section name

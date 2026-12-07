@@ -16,39 +16,21 @@
 
 using System;
 using System.IO;
-using System.Text;
 
 namespace OptiscalerClient.Helpers;
 
 /// <summary>
 /// Guards paths that come from user-editable manifests or remote metadata. Every relative path
 /// is resolved against an explicit root and rejected if it is rooted or escapes that root
-/// (e.g. "..\..\evil.dll", "/etc/passwd", "C:\Windows\..." on Windows).
+/// (e.g. "..\..\evil.dll", "/etc/passwd", "C:\Windows\..." on Windows). The containment rules
+/// live in <see cref="PathContainment"/> and are shared with <see cref="SafeArchivePath"/>.
 /// </summary>
 public static class SafePath
 {
     /// <summary>Resolves <paramref name="relativePath"/> under <paramref name="root"/> and throws
     /// <see cref="ArgumentException"/> if it would point at or outside the root.</summary>
-    public static string ResolveUnderRoot(string root, string relativePath, string paramName = "relativePath")
-    {
-        if (string.IsNullOrWhiteSpace(relativePath))
-            throw new ArgumentException("A non-empty relative path is required.", paramName);
-        if (Path.IsPathRooted(relativePath) || !string.IsNullOrEmpty(Path.GetPathRoot(relativePath)))
-            throw new ArgumentException("A non-rooted relative path is required.", paramName);
-
-        var rootFull = GetRootFull(root);
-        var resolved = Path.GetFullPath(Path.Combine(rootFull, relativePath));
-
-        var comparison = GetComparison();
-
-        if (!resolved.Equals(rootFull, comparison) &&
-            !resolved.StartsWith(GetContainmentPrefix(rootFull), comparison))
-        {
-            throw new ArgumentException("The path escapes the root directory.", paramName);
-        }
-
-        return resolved;
-    }
+    public static string ResolveUnderRoot(string root, string relativePath, string paramName = "relativePath") =>
+        PathContainment.ResolveUnderRoot(root, relativePath, paramName: paramName);
 
     /// <summary>Non-throwing variant for callers that only need to skip bad entries.</summary>
     public static bool TryResolveUnderRoot(string root, string relativePath, out string? resolved)
@@ -67,15 +49,8 @@ public static class SafePath
 
     /// <summary>Returns true when <paramref name="fullPath"/> is <paramref name="root"/> itself or
     /// is contained by it, using the platform's path comparison rules.</summary>
-    public static bool IsUnderRoot(string root, string fullPath)
-    {
-        var rootFull = GetRootFull(root);
-        var pathFull = Path.GetFullPath(fullPath);
-        var comparison = GetComparison();
-
-        return pathFull.Equals(rootFull, comparison) ||
-               pathFull.StartsWith(GetContainmentPrefix(rootFull), comparison);
-    }
+    public static bool IsUnderRoot(string root, string fullPath) =>
+        PathContainment.IsUnderRoot(root, fullPath);
 
     /// <summary>
     /// Pure (filesystem-free) check used for paths read from installation manifests: rooted paths,
@@ -96,22 +71,10 @@ public static class SafePath
 
     /// <summary>
     /// Turns untrusted remote metadata (release tags, cache keys, asset names) into a single safe
-    /// path segment. Both separators are replaced so "release/../evil" can never become a parent
-    /// directory reference, and "." / ".." / blank values collapse to "unknown".
+    /// path segment. Kept here as a thin delegate because callers throughout the app already use
+    /// this name; the implementation is shared with archive path handling.
     /// </summary>
-    public static string SanitizeSegment(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return "unknown";
-
-        var invalid = Path.GetInvalidFileNameChars();
-        var sb = new StringBuilder(value.Length);
-        foreach (var c in value)
-            sb.Append(c == '/' || c == '\\' || Array.IndexOf(invalid, c) >= 0 ? '_' : c);
-
-        var sanitized = sb.ToString();
-        return sanitized is "." or ".." ? "unknown" : sanitized;
-    }
+    public static string SanitizeSegment(string value) => PathContainment.SanitizeSegment(value);
 
     /// <summary>
     /// Like <see cref="TryResolveUnderRoot"/>, but also rejects a path that crosses a symbolic link
@@ -126,7 +89,7 @@ public static class SafePath
         if (!TryResolveUnderRoot(root, relativePath, out resolved) || resolved == null)
             return false;
 
-        var rootFull = GetRootFull(root);
+        var rootFull = PathContainment.GetFullRoot(root);
         var relative = Path.GetRelativePath(rootFull, resolved);
         if (relative == ".")
             return true;
@@ -154,20 +117,4 @@ public static class SafePath
 
         return true;
     }
-
-    // TrimEnd would turn "C:\" into "C:" (a drive-relative path) and "/" into an empty
-    // string, both of which resolve relative paths against the wrong base. Path's own
-    // helper keeps the root separator, which is what both Combine and the prefix check
-    // below need.
-    private static string GetRootFull(string root) =>
-        Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-
-    private static string GetContainmentPrefix(string rootFull) =>
-        rootFull.EndsWith(Path.DirectorySeparatorChar) ||
-        rootFull.EndsWith(Path.AltDirectorySeparatorChar)
-            ? rootFull
-            : rootFull + Path.DirectorySeparatorChar;
-
-    private static StringComparison GetComparison() =>
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }

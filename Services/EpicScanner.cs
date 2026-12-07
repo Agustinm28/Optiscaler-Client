@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace OptiscalerClient.Services;
 
-public class EpicScanner : IGameScanner
+public class EpicScanner : GameScannerBase
 {
     private const string MANIFESTS_REL_PATH = @"Epic\EpicGamesLauncher\Data\Manifests";
     // New Epic Games Launcher (Early Preview, "eglv2") keeps its installs here instead of the .item manifests.
@@ -22,10 +22,7 @@ public class EpicScanner : IGameScanner
         _overrideEglv2Dir = eglv2Dir;
     }
 
-    public Task<List<Game>> ScanAsync(CancellationToken cancellationToken = default)
-    => Task.Run(() => Scan(cancellationToken), cancellationToken);
-
-    private List<Game> Scan(CancellationToken cancellationToken = default)
+    protected override List<Game> ScanCore(CancellationToken cancellationToken)
     {
         var games = ScanLegacyManifests();
 
