@@ -1102,23 +1102,30 @@ namespace OptiscalerClient.Services
                 var backupFilesDir = _backupStore.GetFilesDir(storeKey);
                 var rollbackSummary = RollbackFailedInstall(gameDir, backupFilesDir, manifest);
                 var journalSummary = rollbackJournal.Rollback();
-                DebugWindow.Log($"[Install] Rollback completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}");
-                DebugWindow.Log($"[Install] Transaction rollback completed. Restored={journalSummary.Restored}, Deleted={journalSummary.Deleted}, DirectoriesRemoved={journalSummary.DirectoriesRemoved}");
+                DebugWindow.Log($"[Install] Rollback completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}, Failed={rollbackSummary.FailedPaths.Count}");
+                DebugWindow.Log($"[Install] Transaction rollback completed. Restored={journalSummary.Restored}, Deleted={journalSummary.Deleted}, DirectoriesRemoved={journalSummary.DirectoriesRemoved}, Failed={journalSummary.FailedPaths.Count}");
 
                 // An update must leave the previous committed installation fully usable.
-                // For a new install, discard the transient external backup; for an update,
-                // put the prior manifest back instead of leaving the failed in-progress one.
+                // For a new install, discard the transient external backup only when every
+                // original was restored; otherwise the backup is the only copy left on disk.
                 if (priorManifest != null)
                 {
                     _backupStore.SaveManifest(storeKey, priorManifest);
                     DebugWindow.Log("[Install] Restored the previous committed installation manifest after failed update.");
                 }
-                else
+                else if (RestoreSafety.CanDeleteBackup(rollbackSummary.FailedPaths) &&
+                         RestoreSafety.CanDeleteBackup(journalSummary.FailedPaths))
                 {
                     _backupStore.DeleteBackup(storeKey);
                 }
+                else
+                {
+                    DebugWindow.Log($"[Install] Backup store KEPT after failed rollback: {string.Join(", ", rollbackSummary.FailedPaths.Concat(journalSummary.FailedPaths))}");
+                }
 
-                throw new Exception($"{ex.Message}", ex);
+                // Rethrow the original exception (same type and stack) instead of wrapping it in
+                // a plain Exception: callers distinguish IO/lock/permission failures by type.
+                throw RestoreSafety.RethrowPreservingType(ex);
             }
         }
 
@@ -2328,8 +2335,19 @@ namespace OptiscalerClient.Services
                          manifest.FilesCreated.Select(f => f.RelativePath)))
             {
                 var fullPath = Path.Combine(gameDir, relativePath);
-                if (TryDeleteFileIfExists(fullPath))
+                if (!File.Exists(fullPath))
+                    continue;
+
+                try
+                {
+                    File.Delete(fullPath);
                     result.Deleted++;
+                }
+                catch (Exception ex)
+                {
+                    result.FailedPaths.Add(relativePath);
+                    DebugWindow.Log($"[Install] Rollback could not delete '{relativePath}': {ex.Message}");
+                }
             }
 
             foreach (var record in manifest.FilesOverwritten)
@@ -2337,9 +2355,22 @@ namespace OptiscalerClient.Services
                 if (!record.ExistedBefore)
                     continue;
 
-                if (InstallationManifestHelper.IsSafeRelativePath(record.RelativePath) &&
-                    TryRestoreFromBackup(gameDir, backupDir, record.RelativePath, record.BackupRelativePath))
+                if (!InstallationManifestHelper.IsSafeRelativePath(record.RelativePath))
+                {
+                    result.FailedPaths.Add(record.RelativePath);
+                    DebugWindow.Log($"[Install] Rollback refused unsafe path '{record.RelativePath}'.");
+                    continue;
+                }
+
+                if (TryRestoreFromBackup(gameDir, backupDir, record.RelativePath, record.BackupRelativePath))
+                {
                     result.Restored++;
+                }
+                else
+                {
+                    result.FailedPaths.Add(record.RelativePath);
+                    DebugWindow.Log($"[Install] Rollback could not restore '{record.RelativePath}' from backup.");
+                }
             }
 
             if (manifest.FilesCreated.Count == 0)
@@ -2348,8 +2379,19 @@ namespace OptiscalerClient.Services
                              .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var fullPath = Path.Combine(gameDir, rel);
-                    if (TryDeleteFileIfExists(fullPath))
+                    if (!File.Exists(fullPath))
+                        continue;
+
+                    try
+                    {
+                        File.Delete(fullPath);
                         result.Deleted++;
+                    }
+                    catch (Exception ex)
+                    {
+                        result.FailedPaths.Add(rel);
+                        DebugWindow.Log($"[Install] Rollback could not delete '{rel}': {ex.Message}");
+                    }
                 }
             }
 
@@ -2359,7 +2401,14 @@ namespace OptiscalerClient.Services
                              .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     if (TryRestoreFromBackup(gameDir, backupDir, rel, rel))
+                    {
                         result.Restored++;
+                    }
+                    else
+                    {
+                        result.FailedPaths.Add(rel);
+                        DebugWindow.Log($"[Install] Rollback could not restore '{rel}' from the legacy backup list.");
+                    }
                 }
             }
 
@@ -2800,13 +2849,6 @@ namespace OptiscalerClient.Services
             DebugWindow.Log($"[Uninstall][CacheSweep] Cache comparison sweep completed. Residual files removed: {deletedCount}");
         }
 
-        private sealed class RollbackResult
-        {
-            public int Restored { get; set; }
-            public int Deleted { get; set; }
-            public int DirectoriesRemoved { get; set; }
-        }
-
         /// <summary>
         /// Short-lived, per-install journal of the state immediately before each game-folder
         /// mutation. The regular manifest is deliberately an uninstall record; this journal is
@@ -2816,7 +2858,6 @@ namespace OptiscalerClient.Services
         private sealed class InstallationRollbackJournal : IDisposable
         {
             private readonly string _gameDir;
-            private readonly string _gameDirWithSeparator;
             private readonly string _stagingDir;
             private readonly Dictionary<string, JournaledFile> _files = new(StringComparer.OrdinalIgnoreCase);
             private readonly Dictionary<string, JournaledDirectory> _directories = new(StringComparer.OrdinalIgnoreCase);
@@ -2825,7 +2866,6 @@ namespace OptiscalerClient.Services
             {
                 _gameDir = Path.GetFullPath(gameDir)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                _gameDirWithSeparator = _gameDir + Path.DirectorySeparatorChar;
                 _stagingDir = Path.Combine(Path.GetTempPath(), "OptiscalerClient", "install-transactions", Guid.NewGuid().ToString("N"));
             }
 
@@ -2875,11 +2915,11 @@ namespace OptiscalerClient.Services
             {
                 var result = new RollbackResult();
 
-                foreach (var entry in _files.Values.Reverse())
-                {
-                    var destinationPath = GetGamePath(entry.RelativePath);
-                    try
+                var fileActions = _files.Values.Reverse().Select(entry => new RollbackAction(
+                    entry.RelativePath,
+                    () =>
                     {
+                        var destinationPath = GetGamePath(entry.RelativePath);
                         if (!entry.Existed)
                         {
                             if (File.Exists(destinationPath))
@@ -2887,42 +2927,50 @@ namespace OptiscalerClient.Services
                                 File.Delete(destinationPath);
                                 result.Deleted++;
                             }
-                            continue;
+                            return;
                         }
 
                         if (!File.Exists(entry.StagedPath))
-                            continue;
+                            return;
 
                         var destinationDirectory = Path.GetDirectoryName(destinationPath);
                         if (!string.IsNullOrEmpty(destinationDirectory))
                             Directory.CreateDirectory(destinationDirectory);
                         File.Copy(entry.StagedPath, destinationPath, overwrite: true);
                         result.Restored++;
-                    }
-                    catch (Exception ex)
-                    {
-                        DebugWindow.Log($"[Install] Transaction rollback could not restore '{entry.RelativePath}': {ex.Message}");
-                    }
-                }
+                    }));
 
-                foreach (var entry in _directories.Values
+                RestoreSafety.RollbackAll(fileActions, result,
+                    (path, ex) => DebugWindow.Log($"[Install] Transaction rollback could not restore '{path}': {ex.Message}"));
+
+                var directoryActions = _directories.Values
                     .Where(x => !x.Existed)
-                    .OrderByDescending(x => x.RelativePath.Length))
-                {
-                    try
-                    {
-                        var directoryPath = GetGamePath(entry.RelativePath);
-                        if (Directory.Exists(directoryPath) && !Directory.EnumerateFileSystemEntries(directoryPath).Any())
+                    .OrderByDescending(x => x.RelativePath.Length)
+                    .Select(entry => new RollbackAction(
+                        entry.RelativePath,
+                        () =>
                         {
-                            Directory.Delete(directoryPath, recursive: false);
-                            result.DirectoriesRemoved++;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        DebugWindow.Log($"[Install] Transaction rollback could not remove directory '{entry.RelativePath}': {ex.Message}");
-                    }
-                }
+                            // A legitimate alias directory (EnsureAgilitySdkCasingAlias) is a symlink,
+                            // which the no-links resolver rightly refuses. Removing the link itself
+                            // never follows its target, so unlink it first instead of rejecting it.
+                            var lexicalPath = Path.Combine(_gameDir, entry.RelativePath);
+                            if (SafePath.IsUnderRoot(_gameDir, lexicalPath) && IsLink(lexicalPath))
+                            {
+                                File.Delete(lexicalPath);
+                                result.DirectoriesRemoved++;
+                                return;
+                            }
+
+                            var directoryPath = GetGamePath(entry.RelativePath);
+                            if (Directory.Exists(directoryPath) && !Directory.EnumerateFileSystemEntries(directoryPath).Any())
+                            {
+                                Directory.Delete(directoryPath, recursive: false);
+                                result.DirectoriesRemoved++;
+                            }
+                        }));
+
+                RestoreSafety.RollbackAll(directoryActions, result,
+                    (path, ex) => DebugWindow.Log($"[Install] Transaction rollback could not remove directory '{path}': {ex.Message}"));
 
                 return result;
             }
@@ -2945,9 +2993,14 @@ namespace OptiscalerClient.Services
                 if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
                     throw new ArgumentException("A non-rooted game-relative path is required.", nameof(relativePath));
 
-                var normalized = Path.GetRelativePath(_gameDir, Path.GetFullPath(Path.Combine(_gameDir, relativePath)));
-                if (normalized.Equals("..", StringComparison.Ordinal) || normalized.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                // Catch both lexical escapes ("..") and symlinks planted below the game root:
+                // the journal must never stage from, or roll back into, a path outside the game.
+                if (!SafePath.TryResolveUnderRootWithoutLinks(_gameDir, relativePath, out var resolved) || resolved == null)
                     throw new ArgumentException("The transaction path escapes the game directory.", nameof(relativePath));
+
+                var normalized = Path.GetRelativePath(_gameDir, resolved);
+                if (normalized == ".")
+                    throw new ArgumentException("A game-relative file or directory path is required.", nameof(relativePath));
 
                 return normalized;
             }
@@ -2962,9 +3015,11 @@ namespace OptiscalerClient.Services
 
             private bool IsWithinGameDirectory(string path)
             {
-                var fullPath = Path.GetFullPath(path)
-                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                return fullPath.StartsWith(_gameDirWithSeparator, StringComparison.OrdinalIgnoreCase);
+                var relativePath = Path.GetRelativePath(_gameDir, Path.GetFullPath(path));
+                if (relativePath == ".")
+                    return true;
+
+                return SafePath.TryResolveUnderRootWithoutLinks(_gameDir, relativePath, out _);
             }
 
             private sealed record JournaledFile(string RelativePath, bool Existed, string StagedPath);
@@ -3682,14 +3737,26 @@ namespace OptiscalerClient.Services
                 manifest.FinishedAtUtc = DateTime.UtcNow.ToString("O");
                 _backupStore.SaveManifest(storeKey, manifest);
 
-                RollbackFailedInstall(gameDir, _backupStore.GetFilesDir(storeKey), manifest);
-                rollbackJournal.Rollback();
+                var rollbackSummary = RollbackFailedInstall(gameDir, _backupStore.GetFilesDir(storeKey), manifest);
+                var journalSummary = rollbackJournal.Rollback();
+                DebugWindow.Log($"[Install][HelixSR] Rollback completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}, Failed={rollbackSummary.FailedPaths.Count}");
+                DebugWindow.Log($"[Install][HelixSR] Transaction rollback completed. Restored={journalSummary.Restored}, Deleted={journalSummary.Deleted}, DirectoriesRemoved={journalSummary.DirectoriesRemoved}, Failed={journalSummary.FailedPaths.Count}");
 
                 // Same as InstallOptiScaler: an update must leave the previous install usable.
+                // For a new install the backup is only disposable when every restore succeeded.
                 if (priorManifest != null)
+                {
                     _backupStore.SaveManifest(storeKey, priorManifest);
-                else
+                }
+                else if (RestoreSafety.CanDeleteBackup(rollbackSummary.FailedPaths) &&
+                         RestoreSafety.CanDeleteBackup(journalSummary.FailedPaths))
+                {
                     _backupStore.DeleteBackup(storeKey);
+                }
+                else
+                {
+                    DebugWindow.Log($"[Install][HelixSR] Backup store KEPT after failed rollback: {string.Join(", ", rollbackSummary.FailedPaths.Concat(journalSummary.FailedPaths))}");
+                }
 
                 throw;
             }

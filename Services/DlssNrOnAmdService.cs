@@ -36,6 +36,13 @@ namespace OptiscalerClient.Services
 {
     public sealed record DlssNrOnAmdRelease(string Version, string DownloadUrl, string AssetName, string? Sha256);
 
+    /// <summary>Which originals the manifest uninstall could not restore. When this list is not
+    /// empty the backup store is kept on disk, because it is the only remaining copy.</summary>
+    public sealed record DlssNrRestoreOutcome(IReadOnlyList<string> FailedRestores)
+    {
+        public bool BackupRetained => FailedRestores.Count > 0;
+    }
+
     /// <summary>Local disk cache of danielblnc/DLSS-NR-on-AMD's release list, so a fresh app launch
     /// doesn't have to hit api.github.com again for something that changes rarely — see
     /// DlssNrOnAmdService.GetReleasesAsync.</summary>
@@ -1074,6 +1081,11 @@ namespace OptiscalerClient.Services
         /// never collides with OptiScaler's own manifest for the same game folder. No-op if no manifest
         /// was ever saved (e.g. install never actually completed).</summary>
         public void RestoreFromManifest(string gameDir)
+            => RestoreFromManifestWithOutcome(gameDir);
+
+        /// <summary>Same as <see cref="RestoreFromManifest"/>, but returns the originals that could
+        /// not be restored so the caller can tell the user the backup was kept for a retry.</summary>
+        public DlssNrRestoreOutcome RestoreFromManifestWithOutcome(string gameDir)
         {
             var storeKey = gameDir + "::dlssnr";
             var manifest = _backupStore.LoadManifest(storeKey);
@@ -1085,7 +1097,7 @@ namespace OptiscalerClient.Services
                 // and leaving the user to clean it by hand.
                 DebugWindow.Log($"[DlssNrOnAmd] No manifest for '{gameDir}' — sweeping runtime artifacts only.");
                 SweepRuntimeArtifacts(gameDir);
-                return;
+                return new DlssNrRestoreOutcome(Array.Empty<string>());
             }
 
             DebugWindow.Log($"[DlssNrOnAmd] Uninstalling from manifest: created=[{string.Join(", ", manifest.FilesCreated.Select(f => f.RelativePath))}], overwritten=[{string.Join(", ", manifest.FilesOverwritten.Select(f => f.RelativePath))}]");
@@ -1096,6 +1108,7 @@ namespace OptiscalerClient.Services
             // if this manifest's own created/overwritten split ever got it wrong.
             var optiManifest = _backupStore.LoadManifest(gameDir);
 
+            var failedRestores = new List<string>();
             foreach (var f in manifest.FilesCreated)
             {
                 if (optiManifest != null && optiManifest.InstalledFiles.Contains(f.RelativePath, StringComparer.OrdinalIgnoreCase))
@@ -1105,19 +1118,51 @@ namespace OptiscalerClient.Services
                 }
                 var path = Path.Combine(gameDir, f.RelativePath);
                 try { if (File.Exists(path)) File.Delete(path); }
-                catch (Exception ex) { DebugWindow.Log($"[DlssNrOnAmd] Could not delete '{path}': {ex.Message}"); }
+                catch (Exception ex)
+                {
+                    failedRestores.Add(f.RelativePath);
+                    DebugWindow.Log($"[DlssNrOnAmd] Could not delete '{path}': {ex.Message}");
+                }
             }
+
+            var overwrittenByPath = new Dictionary<string, ManifestFileRecord>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in manifest.FilesOverwritten)
+                overwrittenByPath[f.RelativePath] = f;
+
+            failedRestores.AddRange(RestoreSafety.RestoreAll(overwrittenByPath.Keys, relativePath =>
             {
-                try { _backupStore.RestoreFile(storeKey, gameDir, f.RelativePath, f.BackupRelativePath); }
-                catch (Exception ex) { DebugWindow.Log($"[DlssNrOnAmd] Could not restore '{f.RelativePath}': {ex.Message}"); }
-            }
+                var f = overwrittenByPath[relativePath];
+                try
+                {
+                    if (_backupStore.RestoreFile(storeKey, gameDir, relativePath, f.BackupRelativePath))
+                        return true;
+
+                    DebugWindow.Log($"[DlssNrOnAmd] No backup to restore for '{relativePath}'.");
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    DebugWindow.Log($"[DlssNrOnAmd] Could not restore '{relativePath}': {ex.Message}");
+                    throw;
+                }
+            }));
 
             // Not manifest-tracked (see RuntimeArtifactFileNames/RuntimePassFileGlob) — only ever this
             // mod's, so always safe to sweep directly regardless of what the manifest recorded.
             SweepRuntimeArtifacts(gameDir);
 
-            _backupStore.DeleteBackup(storeKey);
+            if (RestoreSafety.CanDeleteBackup(failedRestores))
+            {
+                _backupStore.DeleteBackup(storeKey);
+            }
+            else
+            {
+                // A locked/corrupt backup is the only copy of the original file: keep it, along
+                // with the manifest, so the uninstall can be retried instead of losing the game DLL.
+                DebugWindow.Log($"[DlssNrOnAmd] Backup store KEPT: {failedRestores.Count} path(s) could not be restored: {string.Join(", ", failedRestores)}");
+            }
+
+            return new DlssNrRestoreOutcome(failedRestores);
         }
 
         /// <summary>Deletes the mod's own runtime-only log/pass-shader artifacts from a game folder.
