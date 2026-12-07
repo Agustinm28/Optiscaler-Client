@@ -61,6 +61,7 @@
     <x:String x:Key="TxtRemoveGameTip">Manuel eklenen oyunu kaldır</x:String>
     <x:String x:Key="TxtRemoveGameTitle">Oyunu Kaldır</x:String>
     <x:String x:Key="TxtRemoveGameConfirm">'{0}' öğesini listeden kaldırmak istediğinizden emin misiniz?</x:String>
+    <x:String x:Key="TxtLinuxSteamOnlyNotice">Linux'ta yalnızca Steam oyunları otomatik olarak algılanır. Diğer platformlar desteklenmez.</x:String>
 
     <!-- ManageCacheWindow -->
     <x:String x:Key="TxtManageCacheTitle">Yerel Sürümleri Yönet</x:String>
@@ -296,17 +297,9 @@
     <x:String x:Key="TxtUpdateAvailableTitle">Güncelleme Mevcut</x:String>
     <x:String x:Key="TxtUpdateAvailablePopupMessage">OptiScaler Client'ın yeni bir sürümü mevcut: v{0}. Şu anda v{1} sürümünü kullanıyorsunuz.</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">GitHub'da Görüntüle</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Optiscaler Client'ın yeni bir sürümü mevcut (v{0}).&#x0a;Şimdi indirmek ve yüklemek ister misiniz?</x:String>
-    <x:String x:Key="TxtUpdatingApp">Uygulama güncelleniyor...</x:String>
-    <x:String x:Key="TxtUpdateReady">Güncelleme Hazır</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">Güncelleme indirildi. Uygulama şimdi kurulumu tamamlamak için yeniden başlayacak.</x:String>
     <x:String x:Key="TxtUpdateError">Güncelleme Hatası</x:String>
     <x:String x:Key="TxtNoUpdateFound">Uygulama zaten güncel.</x:String>
     <x:String x:Key="TxtUpdateCheckError">Güncellemeler kontrol edilirken bir sorun oluştu. Lütfen daha sonra tekrar deneyin.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsg">Yeni bir sürüm mevcut (v{0}), ancak bu kurulum bir paket yöneticisi (ör. AUR, Nix) tarafından yönetiliyor gibi görünüyor. Lütfen uygulama içinden değil, oradan güncelleyin.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">Bu kurulum bir paket yöneticisi (ör. AUR, Nix) tarafından yönetiliyor gibi görünüyor. Lütfen uygulama içinden değil, oradan güncelleyin.</x:String>
 
     <x:String x:Key="TxtBtnBulkInstall">Toplu Yükleme</x:String>
     <x:String x:Key="TxtBtnFilters">Filtreler</x:String>

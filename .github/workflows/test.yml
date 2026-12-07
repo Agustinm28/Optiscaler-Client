@@ -43,3 +43,30 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: tests/Optiscaler-Client.Tests/TestResults/
           if-no-files-found: ignore
+
+  changelog:
+    name: Changelog
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify changelog block for the current version
+        shell: bash
+        run: |
+          VERSION="$(grep -oPm1 '(?<=<Version>)[^<]+' OptiscalerClient.csproj)"
+          MARKER="#### [$VERSION] ####"
+          if ! grep -qxF "$MARKER" CHANGELOG.md; then
+            echo "::error::Missing '$MARKER' in CHANGELOG.md for version $VERSION. Add it before opening the PR."
+            exit 1
+          fi
+          BLOCK="$(awk -v m="$MARKER" '$0 == m { found=1; next } found && /^#### \[/ { exit } found { print }' CHANGELOG.md)"
+          if ! grep -qE "^# What['’]s Changed\$" <<< "$BLOCK"; then
+            echo "::error::The CHANGELOG.md block for $VERSION must contain a '# What's Changed' line."
+            exit 1
+          fi
+          if ! grep -qxF '# Changelog' <<< "$BLOCK"; then
+            echo "::error::The CHANGELOG.md block for $VERSION must contain a '# Changelog' line."
+            exit 1
+          fi

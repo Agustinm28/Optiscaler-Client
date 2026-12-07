@@ -275,6 +275,8 @@ We welcome contributions! If you'd like to improve OptiScaler Client:
 4. **Push** to the branch (`git push origin feature/AmazingFeature`).
 5. Open a **Pull Request**.
 
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the test commands, changelog format and localization requirements.
+
 ---
 
 ## 📄 License & Acknowledgments

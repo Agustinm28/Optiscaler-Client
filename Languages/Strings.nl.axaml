@@ -61,6 +61,7 @@
     <x:String x:Key="TxtRemoveGameTip">Verwijder handmatig toegevoegde game</x:String>
     <x:String x:Key="TxtRemoveGameTitle">Verwijder Game</x:String>
     <x:String x:Key="TxtRemoveGameConfirm">Weet u zeker dat u '{0}' uit de lijst wilt verwijderen?</x:String>
+    <x:String x:Key="TxtLinuxSteamOnlyNotice">Op Linux worden alleen Steam-games automatisch gedetecteerd. Andere platformen worden niet ondersteund.</x:String>
 
     <!-- ManageCacheWindow -->
     <x:String x:Key="TxtManageCacheTitle">Beheer Lokale Versies</x:String>
@@ -330,17 +331,9 @@
     <x:String x:Key="TxtUpdateAvailableTitle">Update Beschikbaar</x:String>
     <x:String x:Key="TxtUpdateAvailablePopupMessage">Er is een nieuwe versie van OptiScaler Client beschikbaar: v{0}. Je gebruikt momenteel v{1}.</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">Bekijk op GitHub</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Een nieuwe versie van Optiscaler Client is beschikbaar (v{0}).&#x0a;Wilt u deze nu downloaden en installeren?</x:String>
-    <x:String x:Key="TxtUpdatingApp">App updaten...</x:String>
-    <x:String x:Key="TxtUpdateReady">Update Klaar</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">De update is gedownload. De applicatie zal nu herstarten om de installatie te voltooien.</x:String>
     <x:String x:Key="TxtUpdateError">Update Fout</x:String>
     <x:String x:Key="TxtNoUpdateFound">De applicatie is al up-to-date.</x:String>
     <x:String x:Key="TxtUpdateCheckError">Er was een probleem bij het controleren op updates. Probeer het later opnieuw.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsg">Er is een nieuwe versie beschikbaar (v{0}), maar deze installatie lijkt te worden beheerd door een pakketbeheerder (bijv. AUR, Nix). Werk deze daar bij in plaats van in de app.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">Deze installatie lijkt te worden beheerd door een pakketbeheerder (bijv. AUR, Nix). Werk deze daar bij in plaats van in de app.</x:String>
 
     <x:String x:Key="TxtBtnBulkInstall">Bulk Installatie</x:String>
     <x:String x:Key="TxtBtnFilters">Filters</x:String>

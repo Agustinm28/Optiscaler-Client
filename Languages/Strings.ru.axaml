@@ -61,6 +61,7 @@
     <x:String x:Key="TxtRemoveGameTip">Удалить игру, добавленную вручную</x:String>
     <x:String x:Key="TxtRemoveGameTitle">Удалить игру</x:String>
     <x:String x:Key="TxtRemoveGameConfirm">Вы уверены, что хотите удалить '{0}' из списка?</x:String>
+    <x:String x:Key="TxtLinuxSteamOnlyNotice">В Linux автоматически обнаруживаются только игры Steam. Другие платформы не поддерживаются.</x:String>
 
     <!-- ManageCacheWindow -->
     <x:String x:Key="TxtManageCacheTitle">Управление локальными версиями</x:String>
@@ -296,17 +297,9 @@
     <x:String x:Key="TxtUpdateAvailableTitle">Доступно обновление</x:String>
     <x:String x:Key="TxtUpdateAvailablePopupMessage">Доступна новая версия OptiScaler Client: v{0}. Сейчас вы используете v{1}.</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">Посмотреть на GitHub</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Доступна новая версия Optiscaler Client (v{0}).&#x0a;Хотите загрузить и установить ее сейчас?</x:String>
-    <x:String x:Key="TxtUpdatingApp">Обновление приложения...</x:String>
-    <x:String x:Key="TxtUpdateReady">Обновление готово</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">Обновление загружено. Приложение теперь перезапустится для завершения установки.</x:String>
     <x:String x:Key="TxtUpdateError">Ошибка обновления</x:String>
     <x:String x:Key="TxtNoUpdateFound">Приложение уже обновлено.</x:String>
     <x:String x:Key="TxtUpdateCheckError">Возникла проблема при проверке обновлений. Пожалуйста, попробуйте позже.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsg">Доступна новая версия (v{0}), но эта установка, похоже, управляется пакетным менеджером (например, AUR, Nix). Обновите её оттуда, а не через приложение.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">Эта установка, похоже, управляется пакетным менеджером (например, AUR, Nix). Обновите её оттуда, а не через приложение.</x:String>
 
     <x:String x:Key="TxtBtnBulkInstall">Массовая установка</x:String>
     <x:String x:Key="TxtBtnFilters">Фильтры</x:String>

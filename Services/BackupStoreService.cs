@@ -18,9 +18,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OptiscalerClient.Helpers;
@@ -57,7 +55,7 @@ namespace OptiscalerClient.Services
         // ── Path helpers ─────────────────────────────────────────────────────────
 
         public string GetBackupRoot(string gameDir)
-            => Path.Combine(_backupsRoot, ComputeGameSlug(gameDir));
+            => Path.Combine(_backupsRoot, GameDirectorySlugHelper.ComputeGameSlug(gameDir));
 
         public string GetFilesDir(string gameDir)
             => Path.Combine(GetBackupRoot(gameDir), FilesDirName);
@@ -371,58 +369,6 @@ namespace OptiscalerClient.Services
 
             DebugWindow.Log($"[BackupStore][Migration] Migrated '{gameDir}': {copiedCount} backup file(s) moved to external store. Legacy folder preserved until next uninstall.");
             return true;
-        }
-
-        // ── Slug computation ──────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Computes a deterministic, filesystem-safe identifier for a game directory.
-        /// Format: {readable_suffix}_{8-char-hash}
-        /// Example: "bin_x64_3f7a2c1d"
-        /// </summary>
-        public static string ComputeGameSlug(string gameDir)
-        {
-            if (string.IsNullOrWhiteSpace(gameDir))
-                return "unknown_00000000";
-
-            string normalized;
-            bool isWindowsDrivePath = Regex.IsMatch(gameDir, @"^[a-zA-Z]:[/\\]");
-
-            if (OperatingSystem.IsWindows() || !isWindowsDrivePath)
-            {
-                try
-                {
-                    normalized = Path.GetFullPath(gameDir);
-                }
-                catch
-                {
-                    normalized = gameDir;
-                }
-            }
-            else
-            {
-                normalized = gameDir;
-            }
-
-            normalized = normalized
-                .Replace('\\', '/')
-                .TrimEnd('/')
-                .ToLowerInvariant();
-
-            // 8-char hex hash for uniqueness
-            var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
-            var hash = Convert.ToHexString(hashBytes)[..8].ToLowerInvariant();
-
-            // Human-readable suffix: last 2 path segments, sanitized
-            var parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
-
-            var readable = string.Join("_", parts.TakeLast(2)
-                .Select(p => Regex.Replace(p, @"[^\w\-]", "_")));
-
-            if (string.IsNullOrEmpty(readable))
-                readable = "game";
-
-            return $"{readable}_{hash}";
         }
 
         // ── Private helpers ───────────────────────────────────────────────────────

@@ -63,6 +63,7 @@
     <x:String x:Key="TxtRemoveGameTip">Quitar juego agregado manualmente</x:String>
     <x:String x:Key="TxtRemoveGameTitle">Quitar Juego</x:String>
     <x:String x:Key="TxtRemoveGameConfirm">¿Estás seguro que deseas quitar '{0}' de la lista?</x:String>
+    <x:String x:Key="TxtLinuxSteamOnlyNotice">En Linux, solo se detectan automáticamente los juegos de Steam. No se admiten otras plataformas.</x:String>
 
     <!-- ManageCacheWindow -->
     <x:String x:Key="TxtManageCacheTitle">Administrar Versiones Locales</x:String>
@@ -359,17 +360,11 @@ Esta versión no está disponible para descarga. Verificá tu conexión a intern
     <x:String x:Key="TxtUpdateAvailableTitle">Actualización disponible</x:String>
     <x:String x:Key="TxtUpdateAvailablePopupMessage">Hay una nueva versión de OptiScaler Client disponible: v{0}. Estás usando la v{1}.</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">Ver en GitHub</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Una nueva versión de Optiscaler Client está disponible (v{0}).&#x0a;¿Deseas descargarla e instalarla ahora?</x:String>
-    <x:String x:Key="TxtUpdatingApp">Actualizando aplicación...</x:String>
-    <x:String x:Key="TxtUpdateReady">Actualización lista</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">La actualización ha sido descargada. La aplicación se reiniciará ahora para completar la instalación.</x:String>
     <x:String x:Key="TxtUpdateError">Error de actualización</x:String>
     <x:String x:Key="TxtNoUpdateFound">La aplicación ya está actualizada.</x:String>
     <x:String x:Key="TxtUpdateCheckError">Hubo un problema al buscar actualizaciones. Por favor, inténtalo de nuevo más tarde.</x:String>
 
-    <x:String x:Key="TxtUpdateManagedInstallMsg">Hay una versión nueva disponible (v{0}), pero esta instalación parece estar gestionada por un gestor de paquetes (por ej. AUR, Nix). Actualizala desde ahí en vez de hacerlo desde la app.</x:String>
 
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">Esta instalación parece estar gestionada por un gestor de paquetes (por ej. AUR, Nix). Actualizala desde ahí en vez de hacerlo desde la app.</x:String>
 
     <!-- BulkInstallWindow -->
     <x:String x:Key="TxtBulkInstallWindow">Instalación Masiva de OptiScaler</x:String>

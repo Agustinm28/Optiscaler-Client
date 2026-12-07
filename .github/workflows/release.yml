@@ -54,7 +54,7 @@ jobs:
           VERSION="${{ steps.gate.outputs.version }}"
           MARKER="#### [$VERSION] ####"
           if ! grep -qxF "$MARKER" CHANGELOG.md; then
-            echo "::error::Falta el changelog de la version $VERSION. Agrega un bloque '$MARKER' a CHANGELOG.md (con # What's Changed y # Changelog) antes de mergear el bump."
+            echo "::error::Missing changelog for version $VERSION. Add a '$MARKER' block to CHANGELOG.md (with # What's Changed and # Changelog) before merging the version bump."
             exit 1
           fi
           awk -v m="$MARKER" '
@@ -64,7 +64,7 @@ jobs:
           ' CHANGELOG.md > changelog_block.txt
 
           if ! grep -qx '# Changelog' changelog_block.txt; then
-            echo "::error::El bloque de $VERSION en CHANGELOG.md no tiene una linea '# Changelog' donde insertar el bloque de soporte."
+            echo "::error::The CHANGELOG.md block for $VERSION has no '# Changelog' line to insert the support block into."
             exit 1
           fi
 

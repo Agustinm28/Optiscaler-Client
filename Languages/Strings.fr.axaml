@@ -61,6 +61,7 @@
     <x:String x:Key="TxtRemoveGameTip">Supprimer le jeu ajouté manuellement</x:String>
     <x:String x:Key="TxtRemoveGameTitle">Supprimer le jeu</x:String>
     <x:String x:Key="TxtRemoveGameConfirm">Êtes-vous sûr de vouloir supprimer '{0}' de la liste ?</x:String>
+    <x:String x:Key="TxtLinuxSteamOnlyNotice">Sous Linux, seuls les jeux Steam sont détectés automatiquement. Les autres plateformes ne sont pas prises en charge.</x:String>
 
     <!-- ManageCacheWindow -->
     <x:String x:Key="TxtManageCacheTitle">Gérer les versions locales</x:String>
@@ -296,17 +297,9 @@
     <x:String x:Key="TxtUpdateAvailableTitle">Mise à jour disponible</x:String>
     <x:String x:Key="TxtUpdateAvailablePopupMessage">Une nouvelle version d'OptiScaler Client est disponible : v{0}. Vous utilisez actuellement la v{1}.</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">Voir sur GitHub</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Une nouvelle version d'Optiscaler Client est disponible (v{0}).&#x0a;Voulez-vous la télécharger et l'installer maintenant ?</x:String>
-    <x:String x:Key="TxtUpdatingApp">Mise à jour de l'application...</x:String>
-    <x:String x:Key="TxtUpdateReady">Mise à jour prête</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">La mise à jour a été téléchargée. L'application va maintenant redémarrer pour terminer l'installation.</x:String>
     <x:String x:Key="TxtUpdateError">Erreur de mise à jour</x:String>
     <x:String x:Key="TxtNoUpdateFound">L'application est déjà à jour.</x:String>
     <x:String x:Key="TxtUpdateCheckError">Un problème est survenu lors de la vérification des mises à jour. Veuillez réessayer plus tard.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsg">Une nouvelle version est disponible (v{0}), mais cette installation semble être gérée par un gestionnaire de paquets (ex. AUR, Nix). Merci de la mettre à jour depuis celui-ci plutôt que depuis l'application.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">Cette installation semble être gérée par un gestionnaire de paquets (ex. AUR, Nix). Merci de la mettre à jour depuis celui-ci plutôt que depuis l'application.</x:String>
 
     <x:String x:Key="TxtBtnBulkInstall">Installation groupée</x:String>
     <x:String x:Key="TxtBtnFilters">Filtres</x:String>
