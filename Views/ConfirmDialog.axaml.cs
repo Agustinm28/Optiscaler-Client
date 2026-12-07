@@ -21,6 +21,9 @@ namespace OptiscalerClient.Views
         private string? _linkUrl;
         private string? _copyableText;
 
+        // Matches App.axaml's BrAccent (AccentPrimaryColor #8B73F8) when the resource is unavailable.
+        private static readonly IBrush AccentFallbackBrush = new SolidColorBrush(Color.Parse("#8B73F8"));
+
         public ConfirmDialog()
         {
             InitializeComponent();
@@ -110,7 +113,7 @@ namespace OptiscalerClient.Views
             var defaultIcon = isAlert ? "\uE783" : "\uF63E";
             var defaultBrush = isAlert
                 ? (Application.Current?.FindResource("BrAccentWarm") as IBrush ?? Brushes.Orange)
-                : (Application.Current?.FindResource("BrAccentPrimary") as IBrush ?? Brushes.DeepSkyBlue);
+                : (Application.Current?.FindResource("BrAccent") as IBrush ?? AccentFallbackBrush);
 
             if (isAlert)
             {
@@ -137,7 +140,7 @@ namespace OptiscalerClient.Views
             {
                 txtIcon.Text = iconOverride ?? defaultIcon;
                 txtIcon.Foreground = iconOverride != null
-                    ? (Application.Current?.FindResource("BrAccentPrimary") as IBrush ?? Brushes.DeepSkyBlue)
+                    ? (Application.Current?.FindResource("BrAccent") as IBrush ?? AccentFallbackBrush)
                     : defaultBrush;
             }
 
