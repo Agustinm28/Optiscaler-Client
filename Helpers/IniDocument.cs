@@ -122,7 +122,7 @@ public sealed class IniDocument
     /// <summary>Parses INI text (optionally starting with a UTF-8 BOM character).</summary>
     public static IniDocument Parse(string text) => new(text ?? string.Empty);
 
-    /// <summary>An empty document using the platform's line endings.</summary>
+    /// <summary>An empty document using LF line endings, like the legacy INI editors did.</summary>
     public static IniDocument Empty() => Parse(string.Empty);
 
     /// <summary>
@@ -137,8 +137,9 @@ public sealed class IniDocument
         return Parse((hasBom ? "\uFEFF" : string.Empty) + text);
     }
 
-    /// <summary>The line ending used for newly inserted lines (first one in the file, else the
-    /// platform default). Mixed endings in existing lines are preserved individually.</summary>
+    /// <summary>The line ending used for newly inserted lines (first one in the file, else LF,
+    /// matching the legacy editors which always wrote literal "\n"). Mixed endings in existing
+    /// lines are preserved individually.</summary>
     public string NewLine => _newLine;
 
     public bool HasBom => _bom.Length != 0;
@@ -246,7 +247,10 @@ public sealed class IniDocument
         foreach (var line in lines)
             if (line.Eol.Length != 0)
                 return line.Eol;
-        return Environment.NewLine;
+        // The editors this replaced appended literal "\n" when the source had no line ending
+        // (empty file or a single line at EOF). Environment.NewLine would make the very same
+        // edit produce CRLF on Windows and LF on Linux, breaking cross-platform parity.
+        return "\n";
     }
 
     private (int Start, int End) FindSection(string section)

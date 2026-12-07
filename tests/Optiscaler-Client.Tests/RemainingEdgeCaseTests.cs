@@ -90,7 +90,9 @@ public sealed class RemainingEdgeCaseTests : IDisposable
         Assert.True(service.DetectCapabilities(game).HasStreamline);
 
         var clock = DeterministicClock.Frozen();
-        File.SetLastWriteTimeUtc(gameDir, clock.Offset(TimeSpan.FromMinutes(1)));
+        // File.SetLastWriteTimeUtc(path, ...) treats the target as a file; on Windows opening a
+        // directory without FILE_FLAG_BACKUP_SEMANTICS fails with UnauthorizedAccessException.
+        Directory.SetLastWriteTimeUtc(gameDir, clock.Offset(TimeSpan.FromMinutes(1)));
         File.WriteAllText(Path.Combine(gameDir, "nvngx_dlssg.dll"), "native");
         Assert.True(service.DetectCapabilities(game).HasNativeDlssG);
     }

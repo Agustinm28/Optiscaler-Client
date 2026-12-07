@@ -58,6 +58,11 @@ public static class GameDirectorySlugHelper
             normalized = gameDir;
         }
 
+        // "/" is the filesystem root on Unix, but the current drive's root on Windows (e.g.
+        // "D:\"), which would otherwise produce a readable suffix like "d_" instead of the
+        // generic one. Treat every platform's root as the same edge case.
+        var isRootPath = IsRootPath(normalized);
+
         normalized = normalized
             .Replace('\\', '/')
             .TrimEnd('/')
@@ -73,9 +78,24 @@ public static class GameDirectorySlugHelper
         var readable = string.Join("_", parts.TakeLast(2)
             .Select(p => Regex.Replace(p, @"[^\w\-]", "_")));
 
-        if (string.IsNullOrEmpty(readable))
+        if (isRootPath || string.IsNullOrEmpty(readable))
             readable = "game";
 
         return $"{readable}_{hash}";
+    }
+
+    private static bool IsRootPath(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root)) return false;
+            return path.TrimEnd('\\', '/').Equals(root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException)
+        {
+            // Malformed input (e.g. an embedded NUL) is handled by the normal fallback below.
+            return false;
+        }
     }
 }
