@@ -19,7 +19,6 @@ using System.Globalization;
 using System.IO;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -42,7 +41,7 @@ public static class InstallationComponentSettings
             game.FrameGenerationSettings is { Route: not FrameGenerationRoute.Disabled } fgSettings &&
             File.Exists(Path.Combine(layout.ResolveExtrasRootInstance(gameDir), "plugins", "OptiPatcher.asi")))
         {
-            var fgConfigService = new FrameGenerationConfigurationService();
+            var fgConfigService = AppServices.FrameGeneration;
             var capabilities = fgConfigService.DetectCapabilities(game);
             var recommendation = fgConfigService.GetRecommendation(capabilities);
             var effectiveRoute = fgConfigService.ResolveEffectiveRoute(fgSettings, recommendation, capabilities);
@@ -62,7 +61,7 @@ public static class InstallationComponentSettings
         if (game.FrameGenerationSettings == null)
             throw new InvalidOperationException("No per-game frame generation setting has been selected.");
 
-        var service = new FrameGenerationConfigurationService();
+        var service = AppServices.FrameGeneration;
         var capabilities = service.DetectCapabilities(game, gpu);
         var iniPatch = service.BuildIniSettings(game.FrameGenerationSettings, capabilities,
             optiscalerVersion ?? game.OptiscalerVersion);
@@ -85,7 +84,7 @@ public static class InstallationComponentSettings
             manifest.MfgModeApplied = game.FrameGenerationSettings.MultiFrameMode.ToString();
             backups.SaveManifest(game.InstallPath, manifest);
         }
-        DebugWindow.Log($"[FrameGen] Applied {patchedKeyCount} INI override(s) after the selected profile: {game.FrameGenerationSettings.Route} -> {game.FrameGenerationSettings.Output} for {game.Name}; restart required.");
+        AppServices.Diagnostics.Log($"[FrameGen] Applied {patchedKeyCount} INI override(s) after the selected profile: {game.FrameGenerationSettings.Route} -> {game.FrameGenerationSettings.Output} for {game.Name}; restart required.");
     }
 
     public static void ApplyUpscalingQuality(IInstallationIniEditor ini, IBackupRestoreCoordinator backups,
@@ -116,7 +115,7 @@ public static class InstallationComponentSettings
             backups.SaveManifest(game.InstallPath, manifest);
         }
 
-        DebugWindow.Log(isEnabled
+        AppServices.Diagnostics.Log(isEnabled
             ? $"[Quality] Applied {settings.Preset} ({settings.Ratio:0.00}x) after the selected profile for {game.Name}; restart required."
             : $"[Quality] Disabled the quality ratio override for {game.Name}; the game controls input resolution.");
     }
@@ -153,7 +152,7 @@ public static class InstallationComponentSettings
             backups.SaveManifest(game.InstallPath, manifest);
         }
 
-        DebugWindow.Log($"[OutputUpscaler] Applied {settings.Backend} after the selected profile for {game.Name}; restart required.");
+        AppServices.Diagnostics.Log($"[OutputUpscaler] Applied {settings.Backend} after the selected profile for {game.Name}; restart required.");
     }
 
     /// <summary>Default re-resolves the Upscalers keys from the profile currently applied to this
@@ -161,7 +160,7 @@ public static class InstallationComponentSettings
     private static (string dx11, string dx12, string vulkan, string upscalerIndex) ResolveUpscalersFromAppliedProfile(
         IBackupRestoreCoordinator backups, Game game, string gameDir, IGameLayoutResolver layout)
     {
-        var profileService = new ProfileManagementService();
+        var profileService = AppServices.Profiles;
         var manifest = backups.LoadManifest(game.InstallPath);
         var profile = (!string.IsNullOrWhiteSpace(manifest?.AppliedProfileName)
             ? profileService.GetProfileByName(manifest!.AppliedProfileName!)

@@ -20,7 +20,6 @@ using System.IO;
 using System.Linq;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -39,6 +38,13 @@ public interface IGameLayoutResolver
 
 public class GameLayoutResolver : IGameLayoutResolver
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
+    public GameLayoutResolver(IDiagnosticSink? diagnostics = null)
+    {
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
+    }
+
     public string? DetermineInstallDirectory(Game game)
     {
         if (string.IsNullOrEmpty(game.InstallPath) || !Directory.Exists(game.InstallPath))
@@ -81,7 +87,7 @@ public class GameLayoutResolver : IGameLayoutResolver
         }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[Install] Could not enumerate executables in '{game.InstallPath}': {ex.Message}");
+            _diagnostics.Log($"[Install] Could not enumerate executables in '{game.InstallPath}': {ex.Message}");
         }
 
         // Rule 2: Unreal Engine always ships its real executables under "<Project>\Binaries\Win64".
@@ -131,7 +137,7 @@ public class GameLayoutResolver : IGameLayoutResolver
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Install] Could not read file info for '{exePath}': {ex.Message}");
+                    _diagnostics.Log($"[Install] Could not read file info for '{exePath}': {ex.Message}");
                 }
 
                 var exeDir = Path.GetDirectoryName(exePath);
@@ -153,7 +159,7 @@ public class GameLayoutResolver : IGameLayoutResolver
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Install] Could not enumerate DLLs in '{exeDir}': {ex.Message}");
+                        _diagnostics.Log($"[Install] Could not enumerate DLLs in '{exeDir}': {ex.Message}");
                     }
                 }
 
@@ -247,7 +253,7 @@ public class GameLayoutResolver : IGameLayoutResolver
         }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[Install] Could not scan '{parentDir}' for '{name}': {ex.Message}");
+            AppServices.Diagnostics.Log($"[Install] Could not scan '{parentDir}' for '{name}': {ex.Message}");
             yield break;
         }
 
@@ -317,11 +323,11 @@ public class GameLayoutResolver : IGameLayoutResolver
             {
                 journal.CaptureDirectoryChain(aliasPath);
                 Directory.CreateSymbolicLink(aliasPath, Path.GetFileName(source));
-                DebugWindow.Log($"[Install][Linux] Linked Agility SDK '{relativeAlias}' -> '{Path.GetFileName(source)}'");
+                _diagnostics.Log($"[Install][Linux] Linked Agility SDK '{relativeAlias}' -> '{Path.GetFileName(source)}'");
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Install][Linux] Could not symlink Agility SDK folder ({ex.Message}), copying instead");
+                _diagnostics.Log($"[Install][Linux] Could not symlink Agility SDK folder ({ex.Message}), copying instead");
                 try
                 {
                     Directory.CreateDirectory(aliasPath);
@@ -333,11 +339,11 @@ public class GameLayoutResolver : IGameLayoutResolver
                         File.Copy(file, destFile, overwrite: true);
                         manifest.InstalledFiles.Add(Path.GetRelativePath(gameDir, destFile));
                     }
-                    DebugWindow.Log($"[Install][Linux] Copied Agility SDK folder to '{relativeAlias}'");
+                    _diagnostics.Log($"[Install][Linux] Copied Agility SDK folder to '{relativeAlias}'");
                 }
                 catch (Exception copyEx)
                 {
-                    DebugWindow.Log($"[Install][Linux] Failed to provide '{relativeAlias}': {copyEx.Message} — FSR 4 may fall back to FSR 3");
+                    _diagnostics.Log($"[Install][Linux] Failed to provide '{relativeAlias}': {copyEx.Message} — FSR 4 may fall back to FSR 3");
                     continue;
                 }
             }

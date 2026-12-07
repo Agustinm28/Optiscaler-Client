@@ -6,12 +6,13 @@ using System.Text.Json;
 using System.Collections.Generic;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
     public class ProfileManagementService
     {
+        private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
         private readonly string _profilesDir;
         private readonly string _builtInProfilesDir;
         private readonly string _customProfilesDir;
@@ -19,8 +20,9 @@ namespace OptiscalerClient.Services
         private readonly object _cacheLock = new();
         private List<OptiScalerProfile> _cachedProfiles = new();
         private DateTime _lastCacheTime = DateTime.MinValue;
-        public ProfileManagementService()
+        public ProfileManagementService(IDiagnosticSink? diagnostics = null)
         {
+            _diagnostics = diagnostics ?? AppServices.Diagnostics;
             _profilesDir = Path.Combine(AppPaths.GetAppDataRoot(), "Profiles");
             _builtInProfilesDir = Path.Combine(_profilesDir, "builtin");
             _customProfilesDir = Path.Combine(_profilesDir, "custom");
@@ -49,13 +51,13 @@ namespace OptiscalerClient.Services
                         legacyProfile.Description = defaultProfile.Description;
                         SaveProfile(legacyProfile, isBuiltIn: true);
                         File.Delete(legacyProfilePath);
-                        DebugWindow.Log($"[Profiles] Migrated legacy default profile to: {defaultProfile.Name}");
+                        _diagnostics.Log($"[Profiles] Migrated legacy default profile to: {defaultProfile.Name}");
                         return;
                     }
                 }
 
                 SaveProfile(defaultProfile, isBuiltIn: true);
-                DebugWindow.Log($"[Profiles] Created built-in profile: {defaultProfile.Name}");
+                _diagnostics.Log($"[Profiles] Created built-in profile: {defaultProfile.Name}");
             }
         }
 
@@ -86,7 +88,7 @@ namespace OptiscalerClient.Services
                         }
                         catch (Exception ex)
                         {
-                            DebugWindow.Log($"[Profiles] Failed to load built-in profile {file}: {ex.Message}");
+                            _diagnostics.Log($"[Profiles] Failed to load built-in profile {file}: {ex.Message}");
                         }
                     }
 
@@ -104,13 +106,13 @@ namespace OptiscalerClient.Services
                         }
                         catch (Exception ex)
                         {
-                            DebugWindow.Log($"[Profiles] Failed to load custom profile {file}: {ex.Message}");
+                            _diagnostics.Log($"[Profiles] Failed to load custom profile {file}: {ex.Message}");
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Profiles] Error loading profiles: {ex.Message}");
+                    _diagnostics.Log($"[Profiles] Error loading profiles: {ex.Message}");
                 }
 
                 profiles = profiles.OrderBy(p => p.IsBuiltIn ? 0 : 1).ThenBy(p => p.Name).ToList();
@@ -141,7 +143,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Profiles] Failed to deserialize profile from {filePath}: {ex.Message}");
+                _diagnostics.Log($"[Profiles] Failed to deserialize profile from {filePath}: {ex.Message}");
                 return null;
             }
         }
@@ -158,11 +160,11 @@ namespace OptiscalerClient.Services
                 File.WriteAllText(filePath, json);
 
                 lock (_cacheLock) { _lastCacheTime = DateTime.MinValue; }
-                DebugWindow.Log($"[Profiles] Saved profile: {profile.Name} to {filePath}");
+                _diagnostics.Log($"[Profiles] Saved profile: {profile.Name} to {filePath}");
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Profiles] Failed to save profile {profile.Name}: {ex.Message}");
+                _diagnostics.Log($"[Profiles] Failed to save profile {profile.Name}: {ex.Message}");
                 throw;
             }
         }
@@ -183,12 +185,12 @@ namespace OptiscalerClient.Services
                 {
                     File.Delete(filePath);
                     lock (_cacheLock) { _lastCacheTime = DateTime.MinValue; }
-                    DebugWindow.Log($"[Profiles] Deleted profile: {profile.Name}");
+                    _diagnostics.Log($"[Profiles] Deleted profile: {profile.Name}");
                 }
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Profiles] Failed to delete profile {profile.Name}: {ex.Message}");
+                _diagnostics.Log($"[Profiles] Failed to delete profile {profile.Name}: {ex.Message}");
                 throw;
             }
         }
@@ -224,13 +226,13 @@ namespace OptiscalerClient.Services
             if (File.Exists(templatePath))
             {
                 try { templateContent = File.ReadAllText(templatePath); }
-                catch (Exception ex) { DebugWindow.Log($"[Profiles] Failed to read template '{templatePath}': {ex.Message}"); }
+                catch (Exception ex) { _diagnostics.Log($"[Profiles] Failed to read template '{templatePath}': {ex.Message}"); }
             }
             templateContent ??= TryGetEmbeddedTemplate();
 
             if (templateContent == null)
             {
-                DebugWindow.Log("[Profiles] Warning: No OptiScaler.ini template available, using legacy generation.");
+                _diagnostics.Log("[Profiles] Warning: No OptiScaler.ini template available, using legacy generation.");
                 return GenerateOptiScalerIniLegacy(profile);
             }
 
@@ -248,7 +250,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Profiles] Error using template: {ex.Message}. Falling back to legacy generation.");
+                _diagnostics.Log($"[Profiles] Error using template: {ex.Message}. Falling back to legacy generation.");
                 return GenerateOptiScalerIniLegacy(profile);
             }
         }
@@ -285,11 +287,11 @@ namespace OptiscalerClient.Services
             try
             {
                 File.WriteAllText(iniPath, iniContent);
-                DebugWindow.Log($"[Profiles] Generated OptiScaler.ini from profile '{profile.Name}' at {iniPath}");
+                _diagnostics.Log($"[Profiles] Generated OptiScaler.ini from profile '{profile.Name}' at {iniPath}");
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Profiles] Failed to write OptiScaler.ini: {ex.Message}");
+                _diagnostics.Log($"[Profiles] Failed to write OptiScaler.ini: {ex.Message}");
                 throw;
             }
         }
@@ -342,12 +344,12 @@ namespace OptiscalerClient.Services
                     }
                 }
 
-                DebugWindow.Log($"[Profiles] Created profile '{profileName}' from INI file with {profile.IniSettings.Count} sections");
+                _diagnostics.Log($"[Profiles] Created profile '{profileName}' from INI file with {profile.IniSettings.Count} sections");
                 return profile;
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Profiles] Failed to parse INI file: {ex.Message}");
+                _diagnostics.Log($"[Profiles] Failed to parse INI file: {ex.Message}");
                 throw;
             }
         }

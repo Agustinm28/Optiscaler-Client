@@ -22,7 +22,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -102,7 +101,7 @@ public sealed class MainDllStep : IComponentInstallStep
                 InstallationArtifactCatalog.ProxyDllNames.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase));
 
         if (context.MainDllPath != null)
-            DebugWindow.Log($"[Install] Found main OptiScaler DLL: {Path.GetFileName(context.MainDllPath)}");
+            AppServices.Diagnostics.Log($"[Install] Found main OptiScaler DLL: {Path.GetFileName(context.MainDllPath)}");
 
         // No recognizable DLL — still not corrupt if it at least carries OptiScaler.ini (e.g. a
         // config-only test package). Step 1 then leaves whatever is at injectionDllPath untouched.
@@ -115,7 +114,7 @@ public sealed class MainDllStep : IComponentInstallStep
         var injectionDllPath = Path.Combine(gameDir, plan.InjectionDllName);
         if (context.MainDllPath != null)
         {
-            DebugWindow.Log($"[Install] Installing main DLL as: {plan.InjectionDllName}");
+            AppServices.Diagnostics.Log($"[Install] Installing main DLL as: {plan.InjectionDllName}");
             var injectionExisted = File.Exists(injectionDllPath);
 
             bool injIsOriginal = context.PriorBackedUpOriginals.Contains(plan.InjectionDllName);
@@ -143,11 +142,11 @@ public sealed class MainDllStep : IComponentInstallStep
                             preInstallHash: null,
                             postInstallHash: InstallationFileOps.ComputeSha256(reshade64Path));
                         context.PreservedReshadeAsReshade64 = true;
-                        DebugWindow.Log($"[Install] Detected an existing ReShade at '{plan.InjectionDllName}' — preserved it as ReShade64.dll before overwriting");
+                        AppServices.Diagnostics.Log($"[Install] Detected an existing ReShade at '{plan.InjectionDllName}' — preserved it as ReShade64.dll before overwriting");
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Install] Failed to preserve existing ReShade as ReShade64.dll: {ex.Message}");
+                        AppServices.Diagnostics.Log($"[Install] Failed to preserve existing ReShade as ReShade64.dll: {ex.Message}");
                     }
                 }
             }
@@ -157,7 +156,7 @@ public sealed class MainDllStep : IComponentInstallStep
                 injectionPreHash = InstallationFileOps.ComputeSha256(injectionDllPath);
                 context.Backups.BackupFile(context.StoreKey, gameDir, plan.InjectionDllName);
                 manifest.BackedUpFiles.Add(plan.InjectionDllName);
-                DebugWindow.Log($"[Install] Backed up existing file: {plan.InjectionDllName}");
+                AppServices.Diagnostics.Log($"[Install] Backed up existing file: {plan.InjectionDllName}");
             }
 
             journal.CaptureFile(plan.InjectionDllName);
@@ -169,11 +168,11 @@ public sealed class MainDllStep : IComponentInstallStep
                 existedBefore: injectionExisted && !injIsOptiCreated,
                 preInstallHash: injectionPreHash,
                 postInstallHash: InstallationFileOps.ComputeSha256(injectionDllPath));
-            DebugWindow.Log("[Install] Installed main OptiScaler DLL");
+            AppServices.Diagnostics.Log("[Install] Installed main OptiScaler DLL");
         }
         else
         {
-            DebugWindow.Log($"[Install] No OptiScaler DLL in package — leaving '{plan.InjectionDllName}' untouched, installing config/extra files only");
+            AppServices.Diagnostics.Log($"[Install] No OptiScaler DLL in package — leaving '{plan.InjectionDllName}' untouched, installing config/extra files only");
         }
 
         return Task.CompletedTask;
@@ -192,7 +191,7 @@ public sealed class AdditionalFilesStep : IComponentInstallStep
         var journal = context.Journal;
         var cachePath = context.Plan.CachePath;
 
-        DebugWindow.Log("[Install] Copying additional files...");
+        AppServices.Diagnostics.Log("[Install] Copying additional files...");
         var additionalFileCount = 0;
 
         foreach (var sourcePath in context.CacheFiles)
@@ -206,7 +205,7 @@ public sealed class AdditionalFilesStep : IComponentInstallStep
             // Never redistribute someone else's NVIDIA-derived weights.
             if (InstallationArtifactCatalog.RedistributionRestrictedFileNames.Contains(fileName, StringComparer.OrdinalIgnoreCase))
             {
-                DebugWindow.Log($"[Install] Skipped redistribution-restricted file from package: {fileName}");
+                AppServices.Diagnostics.Log($"[Install] Skipped redistribution-restricted file from package: {fileName}");
                 continue;
             }
 
@@ -218,7 +217,7 @@ public sealed class AdditionalFilesStep : IComponentInstallStep
             {
                 journal.CaptureDirectoryChain(destDir);
                 Directory.CreateDirectory(destDir);
-                DebugWindow.Log($"[Install] Created directory: {Path.GetRelativePath(gameDir, destDir)}");
+                AppServices.Diagnostics.Log($"[Install] Created directory: {Path.GetRelativePath(gameDir, destDir)}");
 
                 var relativeDir = Path.GetRelativePath(gameDir, destDir);
                 if (!manifest.InstalledDirectories.Contains(relativeDir))
@@ -234,7 +233,7 @@ public sealed class AdditionalFilesStep : IComponentInstallStep
                 preHash = InstallationFileOps.ComputeSha256(destPath);
                 context.Backups.BackupFile(context.StoreKey, gameDir, relativePath);
                 manifest.BackedUpFiles.Add(relativePath);
-                DebugWindow.Log($"[Install] Backed up existing file: {relativePath}");
+                AppServices.Diagnostics.Log($"[Install] Backed up existing file: {relativePath}");
             }
 
             journal.CaptureFile(relativePath);
@@ -249,7 +248,7 @@ public sealed class AdditionalFilesStep : IComponentInstallStep
             additionalFileCount++;
         }
 
-        DebugWindow.Log($"[Install] Copied {additionalFileCount} additional files");
+        AppServices.Diagnostics.Log($"[Install] Copied {additionalFileCount} additional files");
         return Task.CompletedTask;
     }
 }
@@ -291,7 +290,7 @@ public sealed class ShadowedFfxStep : IComponentInstallStep
                     existedBefore: true,
                     preInstallHash: preHash,
                     postInstallHash: InstallationFileOps.ComputeSha256(rootPath));
-                DebugWindow.Log($"[Install] Replaced game's own {ffxName} in root with the package's version (subfolder layout)");
+                AppServices.Diagnostics.Log($"[Install] Replaced game's own {ffxName} in root with the package's version (subfolder layout)");
             }
         }
 
@@ -357,7 +356,7 @@ public sealed class StreamlineStep : IComponentInstallStep
                 preHash = InstallationFileOps.ComputeSha256(destinationPath);
                 context.Backups.BackupFile(context.StoreKey, gameDir, relativePath);
                 manifest.BackedUpFiles.Add(relativePath);
-                DebugWindow.Log($"[Install] Backed up existing Streamline file: {relativePath}");
+                AppServices.Diagnostics.Log($"[Install] Backed up existing Streamline file: {relativePath}");
             }
 
             context.Journal.CaptureFile(relativePath);
@@ -374,7 +373,7 @@ public sealed class StreamlineStep : IComponentInstallStep
 
         manifest.ExpectedFinalMarkers.Add(Path.GetRelativePath(gameDir, Path.Combine(streamlineTargetRoot, "sl.common.dll")));
         manifest.IncludesStreamline = true;
-        DebugWindow.Log($"[Install] Installed {streamlineFileCount} Streamline runtime DLL(s)");
+        AppServices.Diagnostics.Log($"[Install] Installed {streamlineFileCount} Streamline runtime DLL(s)");
         return Task.CompletedTask;
     }
 }
@@ -417,7 +416,7 @@ public sealed class DlssEnablerStep : IComponentInstallStep
             preHash = InstallationFileOps.ComputeSha256(destinationPath);
             context.Backups.BackupFile(context.StoreKey, gameDir, relativePath);
             manifest.BackedUpFiles.Add(relativePath);
-            DebugWindow.Log($"[Install] Backed up existing DLSS Enabler file: {relativePath}");
+            AppServices.Diagnostics.Log($"[Install] Backed up existing DLSS Enabler file: {relativePath}");
         }
 
         context.Journal.CaptureFile(relativePath);
@@ -431,7 +430,7 @@ public sealed class DlssEnablerStep : IComponentInstallStep
             postInstallHash: InstallationFileOps.ComputeSha256(destinationPath));
 
         manifest.IncludesDlssEnabler = true;
-        DebugWindow.Log("[Install] Installed DLSS Enabler headless DLL");
+        AppServices.Diagnostics.Log("[Install] Installed DLSS Enabler headless DLL");
         return Task.CompletedTask;
     }
 }
@@ -457,17 +456,17 @@ public sealed class ProfileIniStep : IComponentInstallStep
             try
             {
                 context.Journal.CaptureFile("OptiScaler.ini");
-                new ProfileManagementService().WriteOptiScalerIniToFile(gameDir, effectiveProfile);
-                DebugWindow.Log($"[Install] Generated OptiScaler.ini from profile: {effectiveProfile.Name}");
+                AppServices.Profiles.WriteOptiScalerIniToFile(gameDir, effectiveProfile);
+                AppServices.Diagnostics.Log($"[Install] Generated OptiScaler.ini from profile: {effectiveProfile.Name}");
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Install] Warning: Failed to generate OptiScaler.ini from profile: {ex.Message}");
+                AppServices.Diagnostics.Log($"[Install] Warning: Failed to generate OptiScaler.ini from profile: {ex.Message}");
             }
         }
         else if (effectiveProfile != null && effectiveProfile.Name == "Default")
         {
-            DebugWindow.Log("[Install] Using Default profile - OptiScaler will use its default configuration");
+            AppServices.Diagnostics.Log("[Install] Using Default profile - OptiScaler will use its default configuration");
         }
 
         // FSR 4.1.1+ does its own internal whitelist check; re-force the four keys here for games
@@ -479,7 +478,7 @@ public sealed class ProfileIniStep : IComponentInstallStep
         {
             context.Journal.CaptureFile("OptiScaler.ini");
             InstallationComponentSettings.ConfigureFsr4IntFallback(ini, context.Layout, gameDir, plan.IsRdna4, plan.IsRdna2);
-            DebugWindow.Log("[Install] Re-applied FSR 4 Swap forcing keys after profile write (Current extras DLL already present)");
+            AppServices.Diagnostics.Log("[Install] Re-applied FSR 4 Swap forcing keys after profile write (Current extras DLL already present)");
         }
 
         // Spoofing override is applied unconditionally — "auto" is a real, valid value.
@@ -528,7 +527,7 @@ public sealed class RenoDxStep : IComponentInstallStep
                 preHash = InstallationFileOps.ComputeSha256(destinationPath);
                 context.Backups.BackupFile(context.StoreKey, gameDir, relativePath);
                 manifest.BackedUpFiles.Add(relativePath);
-                DebugWindow.Log($"[Install] Backed up existing RenoDX file: {relativePath}");
+                AppServices.Diagnostics.Log($"[Install] Backed up existing RenoDX file: {relativePath}");
             }
 
             context.Journal.CaptureFile(relativePath);
@@ -543,7 +542,7 @@ public sealed class RenoDxStep : IComponentInstallStep
 
             manifest.IncludesRenodx = true;
             manifest.RenodxAddonFileName = relativePath;
-            DebugWindow.Log($"[Install] Installed RenoDX addon '{relativePath}'");
+            AppServices.Diagnostics.Log($"[Install] Installed RenoDX addon '{relativePath}'");
         }
 
         // Runs AFTER the profile write: LoadReshade is a narrow patch over the INI the profile
@@ -568,7 +567,7 @@ public sealed class FakenvapiStep : IComponentInstallStep
         if (string.IsNullOrWhiteSpace(plan.FakenvapiCachePath) || !Directory.Exists(plan.FakenvapiCachePath))
             throw new DirectoryNotFoundException("Fakenvapi is required for this installation but is not available in the local cache.");
 
-        DebugWindow.Log("[Install] Installing Fakenvapi...");
+        AppServices.Diagnostics.Log("[Install] Installing Fakenvapi...");
         var fakeFiles = Directory.GetFiles(plan.FakenvapiCachePath, "*.*", SearchOption.AllDirectories);
         var fakeFileCount = 0;
 
@@ -586,11 +585,11 @@ public sealed class FakenvapiStep : IComponentInstallStep
                     context.Backups, context.Manifest, context.StoreKey, context.GameDir, sourcePath, destPath, fileName,
                     context.Journal, context.PriorBackedUpOriginals, context.PriorCreatedByOptiScaler);
                 fakeFileCount++;
-                DebugWindow.Log($"[Install] Installed Fakenvapi file: {fileName}");
+                AppServices.Diagnostics.Log($"[Install] Installed Fakenvapi file: {fileName}");
             }
         }
 
-        DebugWindow.Log($"[Install] Installed {fakeFileCount} Fakenvapi files");
+        AppServices.Diagnostics.Log($"[Install] Installed {fakeFileCount} Fakenvapi files");
         if (fakeFileCount > 0)
         {
             context.Manifest.IncludesFakenvapi = true;
@@ -618,7 +617,7 @@ public sealed class NukemFgStep : IComponentInstallStep
 
         var gameDir = context.GameDir;
         var manifest = context.Manifest;
-        DebugWindow.Log("[Install] Installing NukemFG...");
+        AppServices.Diagnostics.Log("[Install] Installing NukemFG...");
         var nukemFiles = Directory.GetFiles(plan.NukemFGCachePath, "*.*", SearchOption.AllDirectories);
         var nukemFileCount = 0;
 
@@ -635,7 +634,7 @@ public sealed class NukemFgStep : IComponentInstallStep
                     context.Backups, manifest, context.StoreKey, gameDir, sourcePath, destPath, fileName,
                     context.Journal, context.PriorBackedUpOriginals, context.PriorCreatedByOptiScaler);
                 nukemFileCount++;
-                DebugWindow.Log($"[Install] Installed NukemFG file: {fileName}");
+                AppServices.Diagnostics.Log($"[Install] Installed NukemFG file: {fileName}");
 
                 // Wire NukemFG as both FG input and output — but only if the game actually ships
                 // native DLSS Frame Generation (FGInput=nukems "Requires DLSSG in the game").
@@ -648,16 +647,16 @@ public sealed class NukemFgStep : IComponentInstallStep
                     context.Ini.Modify(gameDir, "FGOutput", usesNightlySchema ? "nvngxfg" : "nukems", "FrameGen");
                     if (usesNightlySchema)
                         context.Ini.Modify(gameDir, "FGNvngxReplacement", "Nukems", "FrameGen");
-                    DebugWindow.Log("[Install] Modified OptiScaler.ini [FrameGen] for NukemFG");
+                    AppServices.Diagnostics.Log("[Install] Modified OptiScaler.ini [FrameGen] for NukemFG");
                 }
                 else
                 {
-                    DebugWindow.Log("[Install] Skipped forcing [FrameGen] for NukemFG — no native DLSS Frame Generation (nvngx_dlssg.dll) detected in game folder, FGInput=nukems would never trigger");
+                    AppServices.Diagnostics.Log("[Install] Skipped forcing [FrameGen] for NukemFG — no native DLSS Frame Generation (nvngx_dlssg.dll) detected in game folder, FGInput=nukems would never trigger");
                 }
             }
         }
 
-        DebugWindow.Log($"[Install] Installed {nukemFileCount} NukemFG files");
+        AppServices.Diagnostics.Log($"[Install] Installed {nukemFileCount} NukemFG files");
         if (nukemFileCount > 0)
         {
             manifest.IncludesNukemFG = true;
@@ -728,7 +727,7 @@ public sealed class CommitInstallStep : IComponentInstallStep
         manifest.OperationStatus = "committed";
         manifest.FinishedAtUtc = DateTime.UtcNow.ToString("O");
         context.Backups.SaveManifest(context.StoreKey, manifest);
-        DebugWindow.Log("[Install] Saved installation manifest to external store");
+        AppServices.Diagnostics.Log("[Install] Saved installation manifest to external store");
 
         // Immediately update the game object so the UI reflects the correct state without
         // waiting for the next full scan/analysis cycle.
@@ -736,15 +735,15 @@ public sealed class CommitInstallStep : IComponentInstallStep
         if (!string.IsNullOrEmpty(plan.OptiscalerVersion))
             plan.Game.OptiscalerVersion = plan.OptiscalerVersion;
 
-        DebugWindow.Log("[Install] Re-analyzing game to update component information...");
-        var analyzer = new GameAnalyzerService();
+        AppServices.Diagnostics.Log("[Install] Re-analyzing game to update component information...");
+        var analyzer = AppServices.Analyzer;
         GameAnalyzerService.InvalidateCacheForPath(plan.Game.InstallPath);
         analyzer.AnalyzeGame(plan.Game, forceRefresh: true);
         GameAnalyzerService.FlushCacheToDisk();
 
-        DebugWindow.Log($"[Install] OptiScaler installation completed successfully for {plan.Game.Name}");
-        DebugWindow.Log($"[Install] Total files installed: {manifest.InstalledFiles.Count}");
-        DebugWindow.Log($"[Install] Total files backed up: {manifest.BackedUpFiles.Count}");
+        AppServices.Diagnostics.Log($"[Install] OptiScaler installation completed successfully for {plan.Game.Name}");
+        AppServices.Diagnostics.Log($"[Install] Total files installed: {manifest.InstalledFiles.Count}");
+        AppServices.Diagnostics.Log($"[Install] Total files backed up: {manifest.BackedUpFiles.Count}");
         return Task.CompletedTask;
     }
 }

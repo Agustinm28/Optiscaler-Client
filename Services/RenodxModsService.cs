@@ -22,7 +22,6 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 using static OptiscalerClient.Helpers.HttpRetryHelper;
 
 namespace OptiscalerClient.Services
@@ -38,6 +37,8 @@ namespace OptiscalerClient.Services
     /// </summary>
     public class RenodxModsService
     {
+        private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
         private const string RawMarkdownUrl = "https://raw.githubusercontent.com/wiki/clshortfuse/renodx/Mods.md";
 
         /// <summary>Human-facing wiki page — shown to the user when Auto couldn't resolve an addon
@@ -83,10 +84,11 @@ namespace OptiscalerClient.Services
         private readonly string _cacheFile;
         private readonly ComponentManagementService _componentService;
 
-        public RenodxModsService()
+        public RenodxModsService(IDiagnosticSink? diagnostics = null)
         {
+            _diagnostics = diagnostics ?? AppServices.Diagnostics;
             _cacheFile = Path.Combine(AppPaths.GetAppDataRoot(), "renodx_mods_cache.json");
-            _componentService = new ComponentManagementService();
+            _componentService = AppServices.Components;
 
             lock (_lock)
             {
@@ -115,7 +117,7 @@ namespace OptiscalerClient.Services
             if (GameNameMatcher.TryFuzzyMatch(gameName, snap.TokenizedEntries, out var fuzzyMatch) && fuzzyMatch != null)
             {
                 entry = fuzzyMatch;
-                DebugWindow.Log($"[RenodxMods] Fuzzy-matched '{gameName}' -> '{fuzzyMatch.GameName}'.");
+                _diagnostics.Log($"[RenodxMods] Fuzzy-matched '{gameName}' -> '{fuzzyMatch.GameName}'.");
                 return true;
             }
 
@@ -145,7 +147,7 @@ namespace OptiscalerClient.Services
                 var response = await GetWithRetryNoRateLimitAsync(() => NetworkService.GetHttpClient(), RawMarkdownUrl, maxRetries: 2, timeoutSeconds: 20);
                 if (!response.IsSuccessStatusCode)
                 {
-                    DebugWindow.Log($"[RenodxMods] Fetch failed with HTTP {(int)response.StatusCode} — keeping existing cache.");
+                    _diagnostics.Log($"[RenodxMods] Fetch failed with HTTP {(int)response.StatusCode} — keeping existing cache.");
                     return;
                 }
 
@@ -154,7 +156,7 @@ namespace OptiscalerClient.Services
 
                 if (entries.Count == 0)
                 {
-                    DebugWindow.Log("[RenodxMods] Parsed 0 entries — assuming a transient/format issue, keeping existing cache.");
+                    _diagnostics.Log("[RenodxMods] Parsed 0 entries — assuming a transient/format issue, keeping existing cache.");
                     return;
                 }
 
@@ -164,11 +166,11 @@ namespace OptiscalerClient.Services
                 {
                     _snapshot = new LookupSnapshot(newCache);
                 }
-                DebugWindow.Log($"[RenodxMods] Refreshed: {entries.Count} entries.");
+                _diagnostics.Log($"[RenodxMods] Refreshed: {entries.Count} entries.");
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[RenodxMods] Refresh failed (will use existing cache): {ex.Message}");
+                _diagnostics.Log($"[RenodxMods] Refresh failed (will use existing cache): {ex.Message}");
             }
             finally
             {
@@ -205,12 +207,12 @@ namespace OptiscalerClient.Services
                     var json = File.ReadAllText(_cacheFile);
                     var cache = JsonSerializer.Deserialize(json, OptimizerContext.Default.RenodxModsCache) ?? new();
                     _snapshot = new LookupSnapshot(cache);
-                    DebugWindow.Log($"[RenodxMods] Loaded {_snapshot.Cache.Entries.Count} entries from local cache.");
+                    _diagnostics.Log($"[RenodxMods] Loaded {_snapshot.Cache.Entries.Count} entries from local cache.");
                 }
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[RenodxMods] Failed to load local cache: {ex.Message}");
+                _diagnostics.Log($"[RenodxMods] Failed to load local cache: {ex.Message}");
             }
         }
 
@@ -223,7 +225,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[RenodxMods] Failed to save local cache: {ex.Message}");
+                _diagnostics.Log($"[RenodxMods] Failed to save local cache: {ex.Message}");
             }
         }
     }

@@ -19,7 +19,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OptiscalerClient.Helpers;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -137,11 +136,13 @@ public interface IInstallationIniEditor
 
 public sealed class InstallationIniEditor : IInstallationIniEditor
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
     private readonly IIniVerificationPolicy _policy;
 
-    public InstallationIniEditor(IIniVerificationPolicy? policy = null)
+    public InstallationIniEditor(IIniVerificationPolicy? policy = null, IDiagnosticSink? diagnostics = null)
     {
         _policy = policy ?? new IniVerificationPolicy();
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
     }
 
     /// <summary>Section|Key -> value (first occurrence, like Modify). Empty if missing/unreadable.</summary>
@@ -156,7 +157,7 @@ public sealed class InstallationIniEditor : IInstallationIniEditor
         }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[IniVerify] Failed to read {iniPath}: {ex.Message}");
+            AppServices.Diagnostics.Log($"[IniVerify] Failed to read {iniPath}: {ex.Message}");
         }
         return result;
     }
@@ -224,7 +225,7 @@ public sealed class InstallationIniEditor : IInstallationIniEditor
         {
             // Intentional full rewrite: a corrupt/locked INI must not block an install, and
             // VerifyIniSettings will report it if the game's config ends up different.
-            DebugWindow.Log($"[Install] Failed to modify OptiScaler.ini, creating new: {ex.Message}");
+            _diagnostics.Log($"[Install] Failed to modify OptiScaler.ini, creating new: {ex.Message}");
             File.WriteAllText(iniPath, $"{sectionHeader}\n{key}={value}\n");
         }
     }
@@ -237,7 +238,7 @@ public sealed class InstallationIniEditor : IInstallationIniEditor
             .Select(e => $"[{e.Section}] {e.Key}: expected {e.Value}, found {actual.GetValueOrDefault($"{e.Section}|{e.Key}") ?? "-"}")
             .ToList();
         if (lines.Count > 0)
-            DebugWindow.Log($"[IniVerify] {lines.Count} mismatch(es) in {iniPath}: {string.Join("; ", lines)}");
+            _diagnostics.Log($"[IniVerify] {lines.Count} mismatch(es) in {iniPath}: {string.Join("; ", lines)}");
         return lines;
     }
 

@@ -28,7 +28,6 @@ using Avalonia.Controls;
 using Microsoft.Win32;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
@@ -151,14 +150,14 @@ namespace OptiscalerClient.Services
         {
             try
             {
-                var manifest = LoadCommitted(new BackupStoreService(), game);
+                var manifest = LoadCommitted(AppServices.Backups, game);
                 if (manifest == null || !SameDirectory(manifest.InstalledGameDirectory, gameDir))
                     return Array.Empty<string>();
                 return manifest.DlssgSm86ProxyNames;
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[DlssgSm86] Could not read install record: {ex.Message}");
+                AppServices.Diagnostics.Log($"[DlssgSm86] Could not read install record: {ex.Message}");
                 return Array.Empty<string>();
             }
         }
@@ -195,9 +194,16 @@ namespace OptiscalerClient.Services
     [SupportedOSPlatform("windows")]
     internal sealed class DlssgSm86Service : IDlssgSm86Service
     {
+        private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
         private const string TempSuffix = ".dlssg_tmp";
 
-        private readonly BackupStoreService _backupStore = new();
+        private readonly BackupStoreService _backupStore = AppServices.Backups;
+
+        public DlssgSm86Service(IDiagnosticSink? diagnostics = null)
+        {
+            _diagnostics = diagnostics ?? AppServices.Diagnostics;
+        }
 
         public DlssgSm86PackageService Packages { get; } = new();
 
@@ -232,7 +238,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[DlssgSm86] Could not read HAGS state: {ex.Message}");
+                _diagnostics.Log($"[DlssgSm86] Could not read HAGS state: {ex.Message}");
                 return HagsState.Unknown;
             }
         }
@@ -281,7 +287,7 @@ namespace OptiscalerClient.Services
             if (game.HasAntiCheat || AntiCheatHelper.IsPresent(game.InstallPath))
                 return new DlssgSm86Eligibility { Blocker = DlssgSm86Blocker.AntiCheat, TargetDirectory = targetDir };
 
-            var caps = new FrameGenerationConfigurationService().DetectCapabilities(game);
+            var caps = AppServices.FrameGeneration.DetectCapabilities(game);
             // The mod hooks the game's own Streamline DLSS-G path; DetectCapabilities only looks for
             // nvngx_dlssg.dll, so also accept the Streamline plugin itself.
             bool hasStreamlineDlssG = caps.HasNativeDlssG || ContainsFile(game.InstallPath, "sl.dlss_g.dll");
@@ -327,7 +333,7 @@ namespace OptiscalerClient.Services
         {
             if (Directory.Exists(ours?.InstalledGameDirectory)) return ours!.InstalledGameDirectory;
             if (Directory.Exists(opti?.InstalledGameDirectory)) return opti!.InstalledGameDirectory;
-            var detected = new GameInstallationService().DetermineInstallDirectory(game);
+            var detected = AppServices.Installations.DetermineInstallDirectory(game);
             return Directory.Exists(detected) ? detected : null;
         }
 
@@ -411,7 +417,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[DlssgSm86] Could not inspect '{path}': {ex.Message}");
+                AppServices.Diagnostics.Log($"[DlssgSm86] Could not inspect '{path}': {ex.Message}");
             }
             return false;
         }
@@ -597,12 +603,12 @@ namespace OptiscalerClient.Services
                 record.FinishedAtUtc = DateTime.UtcNow.ToString("O");
                 store.SaveManifest(storeKey, record);
 
-                DebugWindow.Log($"[DlssgSm86] Installed {package.ModVersion} ({build.Id}) into '{targetDir}' as [{string.Join(", ", proxyNames)}], MaxGeneratedFrames={applied}");
+                _diagnostics.Log($"[DlssgSm86] Installed {package.ModVersion} ({build.Id}) into '{targetDir}' as [{string.Join(", ", proxyNames)}], MaxGeneratedFrames={applied}");
                 return new DlssgSm86InstallResult(proxyNames, applied, applied != maxGeneratedFrames);
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[DlssgSm86] Install failed, rolling back: {ex.Message}");
+                _diagnostics.Log($"[DlssgSm86] Install failed, rolling back: {ex.Message}");
                 var failedRollbackPaths = new List<string>();
                 foreach (var path in staged.Concat(created.Select(name => Path.Combine(targetDir, name))))
                 {
@@ -610,7 +616,7 @@ namespace OptiscalerClient.Services
                     catch (Exception deleteEx)
                     {
                         failedRollbackPaths.Add(path);
-                        DebugWindow.Log($"[DlssgSm86] Rollback could not delete '{path}': {deleteEx.Message}");
+                        _diagnostics.Log($"[DlssgSm86] Rollback could not delete '{path}': {deleteEx.Message}");
                     }
                 }
 
@@ -619,7 +625,7 @@ namespace OptiscalerClient.Services
                     try { return store.RestoreFile(storeKey, targetDir, name); }
                     catch (Exception restoreEx)
                     {
-                        DebugWindow.Log($"[DlssgSm86] Rollback could not restore '{name}': {restoreEx.Message}");
+                        _diagnostics.Log($"[DlssgSm86] Rollback could not restore '{name}': {restoreEx.Message}");
                         throw;
                     }
                 }));
@@ -627,7 +633,7 @@ namespace OptiscalerClient.Services
                 if (RestoreSafety.CanDeleteBackup(failedRollbackPaths))
                     store.DeleteBackup(storeKey);
                 else
-                    DebugWindow.Log($"[DlssgSm86] Backup store KEPT after failed rollback: {string.Join(", ", failedRollbackPaths)}");
+                    _diagnostics.Log($"[DlssgSm86] Backup store KEPT after failed rollback: {string.Join(", ", failedRollbackPaths)}");
 
                 throw;
             }
@@ -675,7 +681,7 @@ namespace OptiscalerClient.Services
         {
             var outcome = UninstallWithOutcome(game, keepModifiedIni);
             if (outcome.BackupRetained)
-                DebugWindow.Log($"[DlssgSm86] Backup store kept because {outcome.FailedRestores.Count} path(s) could not be restored: {string.Join(", ", outcome.FailedRestores)}");
+                _diagnostics.Log($"[DlssgSm86] Backup store kept because {outcome.FailedRestores.Count} path(s) could not be restored: {string.Join(", ", outcome.FailedRestores)}");
             return new DlssgSm86UninstallResult(outcome.KeptModifiedFiles);
         }
 
@@ -711,7 +717,7 @@ namespace OptiscalerClient.Services
                 // The originals cannot be put back, so the backup (and its manifest) must survive
                 // for a later retry instead of being deleted along with the only remaining copy.
                 failedRestores.Add(targetDir ?? string.Empty);
-                DebugWindow.Log($"[DlssgSm86] Game directory missing; backup kept for '{storeKey}'.");
+                AppServices.Diagnostics.Log($"[DlssgSm86] Game directory missing; backup kept for '{storeKey}'.");
                 return new DlssgSm86UninstallOutcome(kept, failedRestores);
             }
 
@@ -738,7 +744,7 @@ namespace OptiscalerClient.Services
                 catch (Exception ex)
                 {
                     failedRestores.Add(entry.RelativePath);
-                    DebugWindow.Log($"[DlssgSm86] Could not delete '{entry.RelativePath}': {ex.Message}");
+                    AppServices.Diagnostics.Log($"[DlssgSm86] Could not delete '{entry.RelativePath}': {ex.Message}");
                 }
             }
 
@@ -755,12 +761,12 @@ namespace OptiscalerClient.Services
                         if (store.RestoreFile(storeKey, targetDir, relativePath, entry.BackupRelativePath))
                             return true;
 
-                        DebugWindow.Log($"[DlssgSm86] No backup to restore for '{relativePath}'.");
+                        AppServices.Diagnostics.Log($"[DlssgSm86] No backup to restore for '{relativePath}'.");
                         return false;
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[DlssgSm86] Could not restore '{relativePath}': {ex.Message}");
+                        AppServices.Diagnostics.Log($"[DlssgSm86] Could not restore '{relativePath}': {ex.Message}");
                         throw;
                     }
                 }));
@@ -774,7 +780,7 @@ namespace OptiscalerClient.Services
                 catch (Exception ex)
                 {
                     failedRestores.Add(name + TempSuffix);
-                    DebugWindow.Log($"[DlssgSm86] Could not delete staged copy '{name + TempSuffix}': {ex.Message}");
+                    AppServices.Diagnostics.Log($"[DlssgSm86] Could not delete staged copy '{name + TempSuffix}': {ex.Message}");
                 }
             }
 
@@ -790,17 +796,17 @@ namespace OptiscalerClient.Services
                     if (Directory.Exists(logsRoot) && !Directory.EnumerateFileSystemEntries(logsRoot).Any())
                         Directory.Delete(logsRoot);
                 }
-                catch (Exception ex) { DebugWindow.Log($"[DlssgSm86] Could not remove the mod's logs: {ex.Message}"); }
+                catch (Exception ex) { AppServices.Diagnostics.Log($"[DlssgSm86] Could not remove the mod's logs: {ex.Message}"); }
             }
 
             if (RestoreSafety.CanDeleteBackup(failedRestores))
             {
                 store.DeleteBackup(storeKey);
-                DebugWindow.Log($"[DlssgSm86] Uninstalled from '{targetDir}'" + (kept.Count > 0 ? $", kept modified: {string.Join(", ", kept)}" : ""));
+                AppServices.Diagnostics.Log($"[DlssgSm86] Uninstalled from '{targetDir}'" + (kept.Count > 0 ? $", kept modified: {string.Join(", ", kept)}" : ""));
             }
             else
             {
-                DebugWindow.Log($"[DlssgSm86] Backup store KEPT: {failedRestores.Count} path(s) could not be restored: {string.Join(", ", failedRestores)}");
+                AppServices.Diagnostics.Log($"[DlssgSm86] Backup store KEPT: {failedRestores.Count} path(s) could not be restored: {string.Join(", ", failedRestores)}");
             }
 
             return new DlssgSm86UninstallOutcome(kept, failedRestores);
@@ -817,10 +823,10 @@ namespace OptiscalerClient.Services
             try
             {
                 GameAnalyzerService.InvalidateCacheForPath(game.InstallPath);
-                new GameAnalyzerService().AnalyzeGame(game);
+                AppServices.Analyzer.AnalyzeGame(game);
                 GameAnalyzerService.FlushCacheToDisk();
             }
-            catch (Exception ex) { DebugWindow.Log($"[DlssgSm86] Re-analysis failed: {ex.Message}"); }
+            catch (Exception ex) { AppServices.Diagnostics.Log($"[DlssgSm86] Re-analysis failed: {ex.Message}"); }
         }
 
         /// <summary>The game can hold its proxy for a moment after its window closes; retry briefly
@@ -834,7 +840,7 @@ namespace OptiscalerClient.Services
                 {
                     if (attempt >= maxAttempts)
                     {
-                        DebugWindow.Log($"[DlssgSm86] Could not delete '{path}': {ex.Message}");
+                        AppServices.Diagnostics.Log($"[DlssgSm86] Could not delete '{path}': {ex.Message}");
                         throw;
                     }
                     Thread.Sleep(delayMs);

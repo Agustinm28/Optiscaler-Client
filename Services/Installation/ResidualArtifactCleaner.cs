@@ -22,7 +22,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -38,13 +37,19 @@ public interface IResidualArtifactCleaner
 
 public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
     private readonly IBackupRestoreCoordinator _backups;
     private readonly IGameLayoutResolver _layout;
 
-    public ResidualArtifactCleaner(IBackupRestoreCoordinator? backups = null, IGameLayoutResolver? layout = null)
+    public ResidualArtifactCleaner(
+        IBackupRestoreCoordinator? backups = null,
+        IGameLayoutResolver? layout = null,
+        IDiagnosticSink? diagnostics = null)
     {
-        _backups = backups ?? new BackupRestoreCoordinator();
-        _layout = layout ?? new GameLayoutResolver();
+        _backups = backups ?? new BackupRestoreCoordinator(diagnostics: diagnostics);
+        _layout = layout ?? new GameLayoutResolver(diagnostics);
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
     }
 
     public async Task PrepareAsync(InstallationContext context, CancellationToken cancellationToken)
@@ -65,7 +70,7 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
         // Inside the transaction: if the install fails later, the journal puts them back.
         if (!context.HasValidBackup)
         {
-            var componentService = new ComponentManagementService();
+            var componentService = AppServices.Components;
             var cacheDirsForResidue = new List<string>();
             if (!string.IsNullOrEmpty(context.Plan.OptiscalerVersion))
             {
@@ -89,11 +94,11 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
                 {
                     context.Journal.CaptureFile(residue);
                     File.Delete(residuePath);
-                    DebugWindow.Log($"[Install] Deleted residue from previous install: {residue}");
+                    _diagnostics.Log($"[Install] Deleted residue from previous install: {residue}");
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Install] Could not delete residue '{residue}': {ex.Message}");
+                    _diagnostics.Log($"[Install] Could not delete residue '{residue}': {ex.Message}");
                 }
             }
         }
@@ -123,10 +128,10 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
                 {
                     rollbackJournal.CaptureFile(relativePath);
                     File.Delete(filePath);
-                    DebugWindow.Log($"[Install] Update cleanup: removed prior-install file '{relativePath}'");
+                    _diagnostics.Log($"[Install] Update cleanup: removed prior-install file '{relativePath}'");
                 }
             }
-            catch (Exception ex) { DebugWindow.Log($"[Install] Update cleanup: failed to remove prior file '{relativePath}': {ex.Message}"); }
+            catch (Exception ex) { _diagnostics.Log($"[Install] Update cleanup: failed to remove prior file '{relativePath}': {ex.Message}"); }
         }
 
         // Step 1b: unconditionally sweep known OptiScaler files even if untracked in the manifest.
@@ -143,10 +148,10 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
                 {
                     rollbackJournal.CaptureFile(artifact);
                     File.Delete(artifactPath);
-                    DebugWindow.Log($"[Install] Update cleanup: removed known artifact '{artifact}'");
+                    _diagnostics.Log($"[Install] Update cleanup: removed known artifact '{artifact}'");
                 }
             }
-            catch (Exception ex) { DebugWindow.Log($"[Install] Update cleanup: failed to remove known artifact '{artifact}': {ex.Message}"); }
+            catch (Exception ex) { _diagnostics.Log($"[Install] Update cleanup: failed to remove known artifact '{artifact}': {ex.Message}"); }
         }
 
         // Step 2: restore files the previous install overwrote.
@@ -159,9 +164,9 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
             {
                 rollbackJournal.CaptureFile(relativePath);
                 if (_backups.RestoreFile(storeKey, gameDir, relativePath, backupRelativePath))
-                    DebugWindow.Log($"[Install] Update cleanup: restored original '{relativePath}'");
+                    _diagnostics.Log($"[Install] Update cleanup: restored original '{relativePath}'");
             }
-            catch (Exception ex) { DebugWindow.Log($"[Install] Update cleanup: failed to restore '{relativePath}': {ex.Message}"); }
+            catch (Exception ex) { _diagnostics.Log($"[Install] Update cleanup: failed to restore '{relativePath}': {ex.Message}"); }
         }
 
         // Step 3: remove now-empty installed subdirectories, deepest first.
@@ -177,7 +182,7 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
                     Directory.Delete(dirPath, recursive: false);
                 }
             }
-            catch (Exception ex) { DebugWindow.Log($"[Install] Update cleanup: failed to remove directory '{installedDir}': {ex.Message}"); }
+            catch (Exception ex) { _diagnostics.Log($"[Install] Update cleanup: failed to remove directory '{installedDir}': {ex.Message}"); }
         }
 
         // Step 3b: unconditionally sweep known OptiScaler directories. Capture every file inside
@@ -193,9 +198,9 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
                         foreach (var filePath in Directory.GetFiles(dirPath, "*", SearchOption.AllDirectories))
                             rollbackJournal.CaptureFile(Path.GetRelativePath(gameDir, filePath));
                     InstallationFileOps.DeleteDirectoryWithRetry(dirPath, true);
-                    DebugWindow.Log($"[Install] Update cleanup: removed known directory '{Path.GetFileName(dirPath)}'");
+                    _diagnostics.Log($"[Install] Update cleanup: removed known directory '{Path.GetFileName(dirPath)}'");
                 }
-                catch (Exception ex) { DebugWindow.Log($"[Install] Update cleanup: failed to remove known directory '{knownDir}': {ex.Message}"); }
+                catch (Exception ex) { _diagnostics.Log($"[Install] Update cleanup: failed to remove known directory '{knownDir}': {ex.Message}"); }
             }
         }
 
@@ -215,9 +220,9 @@ public sealed class ResidualArtifactCleaner : IResidualArtifactCleaner
                     continue;
                 rollbackJournal?.CaptureDirectoryChain(pluginsDir);
                 Directory.Delete(pluginsDir, recursive: false);
-                DebugWindow.Log($"[Uninstall] Removed empty plugins directory: {pluginsDir}");
+                _diagnostics.Log($"[Uninstall] Removed empty plugins directory: {pluginsDir}");
             }
-            catch (Exception ex) { DebugWindow.Log($"[Uninstall] Could not remove plugins directory '{pluginsDir}': {ex.Message}"); }
+            catch (Exception ex) { _diagnostics.Log($"[Uninstall] Could not remove plugins directory '{pluginsDir}': {ex.Message}"); }
         }
     }
 

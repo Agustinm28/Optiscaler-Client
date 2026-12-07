@@ -6,12 +6,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
     public class AppUpdateService
     {
+        private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
         private HttpClient _httpClient => NetworkService.GetHttpClient();
         private readonly ComponentManagementService _componentService;
 
@@ -19,9 +20,10 @@ namespace OptiscalerClient.Services
         public string? ReleaseNotes { get; private set; }
         public bool IsError { get; private set; }
 
-        public AppUpdateService(ComponentManagementService componentService)
+        public AppUpdateService(ComponentManagementService componentService, IDiagnosticSink? diagnostics = null)
         {
             _componentService = componentService;
+            _diagnostics = diagnostics ?? AppServices.Diagnostics;
         }
 
         /// <summary>
@@ -42,12 +44,12 @@ namespace OptiscalerClient.Services
                     return false;
 
                 var url = $"https://api.github.com/repos/{repo.RepoOwner}/{repo.RepoName}/releases/latest";
-                DebugWindow.Log($"[AppUpdate] Fetching latest App version from: {url}");
+                _diagnostics.Log($"[AppUpdate] Fetching latest App version from: {url}");
 
                 var response = await HttpRetryHelper.GetWithRetryAsync(() => _httpClient, url);
                 if (!response.IsSuccessStatusCode)
                 {
-                    DebugWindow.Log($"[AppUpdate] API Error: {response.StatusCode} ({(int)response.StatusCode})");
+                    _diagnostics.Log($"[AppUpdate] API Error: {response.StatusCode} ({(int)response.StatusCode})");
                     IsError = true;
                     return false;
                 }
@@ -73,13 +75,13 @@ namespace OptiscalerClient.Services
 
                     // Support for comparison logs
                     var logMsg = $"[AppUpdate] Normalized: Current='{currentVersionStr}', Latest='{LatestVersion}'";
-                    DebugWindow.Log(logMsg);
+                    _diagnostics.Log(logMsg);
 
                     // Use the app's shared comparer so prerelease tags (e.g. 1.0.9-pre) are
                     // correctly ranked below the matching stable release. A tag that cannot be
                     // compared is not an update — never report one just because strings differ.
                     var comparison = VersionComparer.Instance.Compare(LatestVersion, currentVersionStr);
-                    DebugWindow.Log($"[AppUpdate] Comparison result: '{LatestVersion}' vs '{currentVersionStr}' = {comparison}");
+                    _diagnostics.Log($"[AppUpdate] Comparison result: '{LatestVersion}' vs '{currentVersionStr}' = {comparison}");
                     if (comparison > 0)
                         return true;
                 }
@@ -88,7 +90,7 @@ namespace OptiscalerClient.Services
             {
                 // Without this, a failed check is indistinguishable from "no update available".
                 IsError = true;
-                DebugWindow.Log($"[AppUpdate] Update check failed: {ex.Message}");
+                _diagnostics.Log($"[AppUpdate] Update check failed: {ex.Message}");
             }
             return false;
         }

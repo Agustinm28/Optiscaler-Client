@@ -23,7 +23,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
@@ -136,13 +135,13 @@ namespace OptiscalerClient.Services
                     {
                         // ponytail: first match wins — one game root is never expected to hold two
                         // committed backups. Pick the deepest match if that ever stops holding.
-                        DebugWindow.Log($"[BackupStore] Reverse lookup matched '{full}' under '{root}'");
+                        ServiceLog.Log($"[BackupStore] Reverse lookup matched '{full}' under '{root}'");
                         return full;
                     }
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[BackupStore] Reverse lookup skipped '{entry}': {ex.Message}");
+                    ServiceLog.Log($"[BackupStore] Reverse lookup skipped '{entry}': {ex.Message}");
                 }
             }
 
@@ -162,7 +161,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[BackupStore] Failed to load manifest for '{gameDir}': {ex.Message}");
+                ServiceLog.Log($"[BackupStore] Failed to load manifest for '{gameDir}': {ex.Message}");
                 return null;
             }
         }
@@ -194,7 +193,7 @@ namespace OptiscalerClient.Services
             if (!SafePath.TryResolveUnderRootWithoutLinks(gameDir, relativePath, out var src) ||
                 !SafePath.TryResolveUnderRootWithoutLinks(GetFilesDir(storeKey), relativePath, out var dst))
             {
-                DebugWindow.Log($"[BackupStore] Refusing unsafe backup path '{relativePath}' for '{gameDir}'.");
+                ServiceLog.Log($"[BackupStore] Refusing unsafe backup path '{relativePath}' for '{gameDir}'.");
                 return false;
             }
 
@@ -223,7 +222,7 @@ namespace OptiscalerClient.Services
             if (!SafePath.TryResolveUnderRootWithoutLinks(GetFilesDir(storeKey), effectiveRelative, out var src) ||
                 !SafePath.TryResolveUnderRootWithoutLinks(gameDir, relativePath, out var dst))
             {
-                DebugWindow.Log($"[BackupStore] Refusing unsafe restore path '{relativePath}' / '{effectiveRelative}' for '{gameDir}'.");
+                ServiceLog.Log($"[BackupStore] Refusing unsafe restore path '{relativePath}' / '{effectiveRelative}' for '{gameDir}'.");
                 return false;
             }
 
@@ -247,7 +246,7 @@ namespace OptiscalerClient.Services
             if (Directory.Exists(backupRoot))
             {
                 try { Directory.Delete(backupRoot, true); }
-                catch (Exception ex) { DebugWindow.Log($"[BackupStore] Could not delete backup root '{backupRoot}': {ex.Message}"); }
+                catch (Exception ex) { ServiceLog.Log($"[BackupStore] Could not delete backup root '{backupRoot}': {ex.Message}"); }
             }
         }
 
@@ -310,7 +309,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[BackupStore][Migration] Could not parse manifest '{legacyManifestPath}': {ex.Message}");
+                ServiceLog.Log($"[BackupStore][Migration] Could not parse manifest '{legacyManifestPath}': {ex.Message}");
                 return false;
             }
 
@@ -328,7 +327,7 @@ namespace OptiscalerClient.Services
             // Already migrated?
             if (HasValidBackup(gameDir))
             {
-                DebugWindow.Log($"[BackupStore][Migration] External backup already exists for '{gameDir}', skipping.");
+                ServiceLog.Log($"[BackupStore][Migration] External backup already exists for '{gameDir}', skipping.");
                 return true;
             }
 
@@ -348,7 +347,7 @@ namespace OptiscalerClient.Services
                 if (!SafePath.TryResolveUnderRootWithoutLinks(legacyBackupDir, relativePath, out var src) ||
                     !SafePath.TryResolveUnderRootWithoutLinks(filesDir, relativePath, out var dst))
                 {
-                    DebugWindow.Log($"[BackupStore][Migration] Skipping unsafe path '{relativePath}' from '{legacyManifestPath}'.");
+                    ServiceLog.Log($"[BackupStore][Migration] Skipping unsafe path '{relativePath}' from '{legacyManifestPath}'.");
                     continue;
                 }
 
@@ -372,7 +371,7 @@ namespace OptiscalerClient.Services
             manifest.MigrationSource = "legacy_v1";
             SaveManifest(gameDir, manifest);
 
-            DebugWindow.Log($"[BackupStore][Migration] Migrated '{gameDir}': {copiedCount} backup file(s) moved to external store. Legacy folder preserved until next uninstall.");
+            ServiceLog.Log($"[BackupStore][Migration] Migrated '{gameDir}': {copiedCount} backup file(s) moved to external store. Legacy folder preserved until next uninstall.");
             return true;
         }
 
@@ -430,7 +429,7 @@ namespace OptiscalerClient.Services
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[BackupStore] Could not hash files in cache dir '{cacheDir}': {ex.Message}");
+                    ServiceLog.Log($"[BackupStore] Could not hash files in cache dir '{cacheDir}': {ex.Message}");
                 }
             }
             return hashes;

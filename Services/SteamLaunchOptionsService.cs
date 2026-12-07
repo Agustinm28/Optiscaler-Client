@@ -21,7 +21,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
@@ -83,7 +82,7 @@ namespace OptiscalerClient.Services
             var files = FindLocalConfigs(appId, home);
             if (files.Count == 0)
             {
-                DebugWindow.Log($"[SteamLaunchOptions] No localconfig.vdf found for app {appId}.");
+                ServiceLog.Log($"[SteamLaunchOptions] No localconfig.vdf found for app {appId}.");
                 return false;
             }
 
@@ -121,12 +120,12 @@ namespace OptiscalerClient.Services
                         }
                     }
 
-                    DebugWindow.Log($"[SteamLaunchOptions] {file}: app {appId} launch options '{current}' -> '{updated}'.");
+                    ServiceLog.Log($"[SteamLaunchOptions] {file}: app {appId} launch options '{current}' -> '{updated}'.");
                     written = true;
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[SteamLaunchOptions] Could not update {file}: {ex.Message}");
+                    ServiceLog.Log($"[SteamLaunchOptions] Could not update {file}: {ex.Message}");
                 }
             }
             return written;

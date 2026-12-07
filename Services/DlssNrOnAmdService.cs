@@ -107,8 +107,11 @@ namespace OptiscalerClient.Services
         {
         }
 
-        public DlssNrOnAmdService(IDialogService dialogs, ILocalizationService localization, IPlatformGuard platform)
+        public DlssNrOnAmdService(
+            IDialogService dialogs, ILocalizationService localization, IPlatformGuard platform,
+            IDiagnosticSink? diagnostics = null)
         {
+            _log = diagnostics ?? AppServices.Diagnostics;
             _dialogs = dialogs ?? new HeadlessDialogService();
             _localization = localization ?? new FallbackLocalizationService();
             _platform = platform ?? new PlatformGuard();
@@ -510,7 +513,7 @@ namespace OptiscalerClient.Services
             if (!_platform.IsWindows)
             {
                 var pinned = danielVersionOverride ?? componentService.Config.DefaultDlssNrOnAmdDanielVersion;
-                var forkReleases = await new DlssNrLinuxWrapperService().GetReleasesAsync();
+                var forkReleases = await AppServices.DlssNrLinux.GetReleasesAsync();
                 if (!string.IsNullOrEmpty(pinned) && !forkReleases.Any(r => string.Equals(r.Version, pinned, StringComparison.OrdinalIgnoreCase)))
                     pinned = null;
                 var (ok, _) = await Helpers.LinuxNrInstallHelper.InstallAsync(owner, game, pinned, isModeB);
@@ -518,7 +521,7 @@ namespace OptiscalerClient.Services
                 return IsNvngxDlssNrCached() ? QuickPathResult.Failed : QuickPathResult.Skipped;
             }
 
-            var gameDir = new GameInstallationService().DetermineInstallDirectory(game);
+            var gameDir = AppServices.Installations.DetermineInstallDirectory(game);
             if (string.IsNullOrEmpty(gameDir)) return QuickPathResult.Failed;
 
             if (!IsNvngxDlssNrCached())
@@ -552,7 +555,7 @@ namespace OptiscalerClient.Services
             string? bridgeVersion = null;
             if (isModeB)
             {
-                var bridgeService = new AmdNrBridgeService();
+                var bridgeService = AppServices.AmdNrBridge;
                 bridgeVersion = await bridgeService.ResolveVersionAsync(bridgeVersionOverride ?? componentService.Config.DefaultAmdNrBridgeVersion);
                 if (string.IsNullOrEmpty(bridgeVersion))
                 {

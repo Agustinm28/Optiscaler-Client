@@ -26,7 +26,6 @@ using SharpCompress.Archives;
 using SharpCompress.Common;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 using OptiscalerClient.Services.Components;
 using static OptiscalerClient.Services.Components.ComponentState;
 using static OptiscalerClient.Helpers.HttpRetryHelper;

@@ -20,7 +20,6 @@ using System.Linq;
 using System.Threading;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Services;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -140,7 +139,7 @@ public static class InstallationFileOps
         try { return new FileInfo(path).LinkTarget != null; }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[Install] Could not probe '{path}' for a link target: {ex.Message}");
+            AppServices.Diagnostics.Log($"[Install] Could not probe '{path}' for a link target: {ex.Message}");
             return false;
         }
     }

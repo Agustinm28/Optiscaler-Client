@@ -19,7 +19,6 @@ using System.Collections.Generic;
 using System.IO;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -43,7 +42,7 @@ public static class InstallationFileCopier
             preHash = InstallationFileOps.ComputeSha256(destPath);
             backups.BackupFile(storeKey, gameDir, relativePath);
             manifest.BackedUpFiles.Add(relativePath);
-            DebugWindow.Log($"[Install] Backed up existing file: {relativePath}");
+            AppServices.Diagnostics.Log($"[Install] Backed up existing file: {relativePath}");
         }
 
         rollbackJournal.CaptureFile(relativePath);

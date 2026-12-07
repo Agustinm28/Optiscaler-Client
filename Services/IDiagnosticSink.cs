@@ -19,7 +19,7 @@ namespace OptiscalerClient.Services;
 /// <summary>
 /// Logging seam that replaces direct calls to the UI debug window. Production wires the
 /// Views-side adapter at startup; headless tests can capture diagnostics or use a null sink.
-/// The factory overload keeps expensive message formatting lazy, as DebugWindow.Log did.
+/// The factory overload keeps expensive message formatting lazy, as the old UI log call did.
 /// </summary>
 public interface IDiagnosticSink
 {
