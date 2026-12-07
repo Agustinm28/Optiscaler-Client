@@ -1,6 +1,4 @@
 using OptiscalerClient.Models;
-using System.IO;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace OptiscalerClient.Services;
@@ -20,9 +18,15 @@ public class ExclusionService
     private readonly List<ScanExclusion> _exclusions;
     private List<Regex?> _regexes = new();
 
-    public ExclusionService(string configPath)
+    public ExclusionService(string configPath) : this(new ConfigStore(configPath))
     {
-        _exclusions = Load(configPath);
+    }
+
+    /// <summary>Uses the shared config store so exclusion rules have one loader.</summary>
+    public ExclusionService(IConfigStore configStore)
+    {
+        _exclusions = configStore.LoadExclusions().ToList();
+        _regexes = _exclusions.Select(rule => CompileRegex(rule.PathRegex)).ToList();
     }
 
     /// <summary>Returns true if the game should be skipped during scanning.</summary>
@@ -54,56 +58,6 @@ public class ExclusionService
     /// <summary>All loaded exclusion rules — exposed so UI can display them.</summary>
     public IReadOnlyList<ScanExclusion> Exclusions => _exclusions;
 
-    // ─────────────────────────────────────────────────────────────────────
-    private List<ScanExclusion> Load(string configPath)
-    {
-        List<ScanExclusion> list;
-        try
-        {
-            if (!File.Exists(configPath))
-            {
-                list = DefaultExclusions();
-            }
-            else
-            {
-                var json = File.ReadAllText(configPath);
-                using var doc = JsonDocument.Parse(json);
-
-                if (!doc.RootElement.TryGetProperty("ScanExclusions", out var arr) ||
-                    arr.ValueKind != JsonValueKind.Array)
-                {
-                    list = DefaultExclusions();
-                }
-                else
-                {
-                    list = new List<ScanExclusion>();
-                    foreach (var item in arr.EnumerateArray())
-                    {
-                        // Invalid patterns are filtered out by CompileRegex below instead of being
-                        // validated here and compiled a second time at the end of Load().
-                        var regexPattern = item.TryGetProperty("PathRegex", out var r) ? r.GetString() ?? "" : "";
-
-                        list.Add(new ScanExclusion
-                        {
-                            Name = item.TryGetProperty("Name", out var n) ? n.GetString() ?? "" : "",
-                            PathSegment = item.TryGetProperty("PathSegment", out var p) ? p.GetString() ?? "" : "",
-                            PathRegex = regexPattern
-                        });
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[ExclusionService] Failed to load exclusions: {ex.Message}");
-            list = DefaultExclusions();
-        }
-
-        // Compile each rule exactly once and keep the instance for IsExcluded().
-        _regexes = list.Select(rule => CompileRegex(rule.PathRegex)).ToList();
-        return list;
-    }
-
     private static Regex? CompileRegex(string? pattern)
     {
         if (string.IsNullOrWhiteSpace(pattern)) return null;
@@ -120,19 +74,4 @@ public class ExclusionService
         }
     }
 
-    /// <summary>
-    /// Fallback list used when config.json is missing or malformed.
-    /// Mirrors the defaults in config.json so the app always works out-of-the-box.
-    /// </summary>
-    private static List<ScanExclusion> DefaultExclusions() =>
-    [
-        new() { Name = "Wallpaper Engine",                   PathSegment = "wallpaper_engine"      },
-        new() { Name = "Steamworks Common Redistributables", PathSegment = "Steamworks Shared"     },
-        new() { Name = "Steam Linux Runtime",                PathSegment = "SteamLinuxRuntime"      },
-        // All Proton variants: covers "Proton 8.0-5", "Proton Experimental", "Proton Hotfix",
-        // "Proton EasyAntiCheat Runtime", "Proton BattlEye Runtime", and future names like
-        // "Proton-9.0" that use a dash instead of a space.
-        new() { Name = "Proton",                             PathRegex = @"[/\\]Proton[ \-]"      },
-        new() { Name = "SteamVR",                            PathSegment = "SteamVR"               }
-    ];
 }

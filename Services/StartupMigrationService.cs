@@ -34,12 +34,20 @@ namespace OptiscalerClient.Services
         private const string LegacyManifestFileName = "optiscaler_manifest.json";
 
         private readonly BackupStoreService _backupStore;
-        private readonly ComponentManagementService _componentService;
+        private readonly IConfigStore _configStore;
 
         public StartupMigrationService(BackupStoreService backupStore, ComponentManagementService componentService)
+            : this(backupStore, componentService, componentService.ConfigStore)
+        {
+        }
+
+        public StartupMigrationService(
+            BackupStoreService backupStore,
+            ComponentManagementService componentService,
+            IConfigStore configStore)
         {
             _backupStore = backupStore;
-            _componentService = componentService;
+            _configStore = configStore;
         }
 
         /// <summary>
@@ -48,7 +56,7 @@ namespace OptiscalerClient.Services
         /// </summary>
         public void RunIfNeeded(IEnumerable<Game> persistedGames)
         {
-            var config = _componentService.Config;
+            var config = _configStore.Load();
 
             // Skip if already migrated for this version
             if (config.LastMigratedAppVersion == App.AppVersion)
@@ -89,7 +97,7 @@ namespace OptiscalerClient.Services
             }
 
             config.LastMigratedAppVersion = App.AppVersion;
-            _componentService.SaveConfiguration();
+            _configStore.Save(config);
         }
 
         // ── Private ───────────────────────────────────────────────────────────────

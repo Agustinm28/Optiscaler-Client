@@ -27,6 +27,11 @@ namespace OptiscalerClient.Services;
 /// </summary>
 public static class PlatformServiceFactory
 {
+    private static readonly Lazy<IPlatformCapabilities> _platformCapabilities = new(() => new PlatformCapabilities());
+
+    /// <summary>Returns the cached capability snapshot; callers need no OS guards of their own.</summary>
+    public static IPlatformCapabilities CreatePlatformCapabilities() => _platformCapabilities.Value;
+
     /// <summary>Returns the <see cref="IShellService"/> for the current OS.</summary>
     public static IShellService CreateShellService()
     {
