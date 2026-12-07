@@ -1177,4 +1177,9 @@ This version is unavailable for download. Check your internet connection and try
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — unofficial, experimental, at your own risk</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">No DLSS FG for RTX 20/30 builds cached.</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · runtime {1}</x:String>
+    <x:String x:Key="TxtAdd">Add</x:String>
+    <x:String x:Key="TxtProfileSavedToast">Profile created and selected successfully.</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">Failed to install danielblnc's mod.</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">Emulates Nvidia's API on AMD/Intel GPUs so games can use Nvidia Reflex, translated to AMD Anti-Lag 2 or LatencyFleX. Some frame generation setups need it.&#10;&#10;Only shown for OptiScaler versions older than 0.9 or custom builds; newer versions already include it.</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">Nukem's mod (dlssg-to-fsr3) that replaces DLSS Frame Generation with FSR 3 Frame Generation, so games with DLSS-G can use frame generation on any GPU.&#10;&#10;Only shown for OptiScaler versions older than 0.9 or custom builds; newer versions already include it.</x:String>
 </ResourceDictionary>

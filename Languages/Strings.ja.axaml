@@ -1170,4 +1170,9 @@
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — 非公式・実験的、自己責任</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">キャッシュされた DLSS FG for RTX 20/30 のビルドはありません。</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · ランタイム {1}</x:String>
+    <x:String x:Key="TxtAdd">追加</x:String>
+    <x:String x:Key="TxtProfileSavedToast">プロフィールを作成して選択しました。</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">danielblnc の MOD をインストールできませんでした。</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">AMD/Intel GPU で Nvidia の API をエミュレートし、ゲームが Nvidia Reflex を使えるようにします (AMD Anti-Lag 2 または LatencyFleX に変換)。一部のフレーム生成構成で必要です。&#10;&#10;OptiScaler 0.9 より前のバージョンやカスタムビルドでのみ表示されます。新しいバージョンには同梱されています。</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">DLSS フレーム生成を FSR 3 フレーム生成に置き換える Nukem の MOD (dlssg-to-fsr3) です。DLSS-G 対応ゲームで、どの GPU でもフレーム生成を使えます。&#10;&#10;OptiScaler 0.9 より前のバージョンやカスタムビルドでのみ表示されます。新しいバージョンには同梱されています。</x:String>
 </ResourceDictionary>

@@ -2532,7 +2532,7 @@
             <Border Background="{StaticResource BrBgElevated}"
                     CornerRadius="16"
                     BorderThickness="1"
-                    BorderBrush="{StaticResource BrBorder}"
+                    BorderBrush="{StaticResource BrBorderDefault}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Padding="24"
@@ -2548,7 +2548,7 @@
                     <Border Background="{StaticResource BrBgBase}"
                             CornerRadius="8"
                             BorderThickness="1"
-                            BorderBrush="{StaticResource BrBorder}"
+                            BorderBrush="{StaticResource BrBorderDefault}"
                             Padding="12,8"
                             Margin="0,0,0,8"
                             Height="40">

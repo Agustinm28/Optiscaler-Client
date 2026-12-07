@@ -1170,4 +1170,9 @@
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — 비공식·실험적, 사용 책임은 본인에게</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">캐시된 DLSS FG for RTX 20/30 빌드가 없습니다.</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · 런타임 {1}</x:String>
+    <x:String x:Key="TxtAdd">추가</x:String>
+    <x:String x:Key="TxtProfileSavedToast">프로필을 만들고 선택했습니다.</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">danielblnc 모드를 설치하지 못했습니다.</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">AMD/Intel GPU에서 Nvidia API를 에뮬레이션해 게임이 Nvidia Reflex를 쓸 수 있게 합니다(AMD Anti-Lag 2 또는 LatencyFleX로 변환). 일부 프레임 생성 구성에 필요합니다.&#10;&#10;OptiScaler 0.9 이전 버전이나 사용자 빌드에서만 표시됩니다. 최신 버전에는 이미 포함되어 있습니다.</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">DLSS 프레임 생성을 FSR 3 프레임 생성으로 바꾸는 Nukem의 모드(dlssg-to-fsr3)로, DLSS-G를 지원하는 게임에서 어떤 GPU로든 프레임 생성을 쓸 수 있습니다.&#10;&#10;OptiScaler 0.9 이전 버전이나 사용자 빌드에서만 표시됩니다. 최신 버전에는 이미 포함되어 있습니다.</x:String>
 </ResourceDictionary>

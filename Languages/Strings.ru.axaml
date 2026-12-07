@@ -1169,4 +1169,9 @@
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — неофициально, экспериментально, на свой страх и риск</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">Нет сохранённых сборок DLSS FG для RTX 20/30.</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · runtime {1}</x:String>
+    <x:String x:Key="TxtAdd">Добавить</x:String>
+    <x:String x:Key="TxtProfileSavedToast">Профиль создан и выбран.</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">Не удалось установить мод danielblnc.</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">Эмулирует API Nvidia на GPU AMD/Intel, чтобы игры могли использовать Nvidia Reflex, преобразуемый в AMD Anti-Lag 2 или LatencyFleX. Нужен некоторым конфигурациям генерации кадров.&#10;&#10;Показывается только для версий OptiScaler старше 0.9 или пользовательских сборок; новые версии уже включают его.</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">Мод Nukem (dlssg-to-fsr3), который заменяет DLSS Frame Generation на FSR 3 Frame Generation, чтобы игры с DLSS-G могли использовать генерацию кадров на любой GPU.&#10;&#10;Показывается только для версий OptiScaler старше 0.9 или пользовательских сборок; новые версии уже включают его.</x:String>
 </ResourceDictionary>

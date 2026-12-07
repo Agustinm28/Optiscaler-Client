@@ -146,7 +146,7 @@
                                TextWrapping="Wrap"
                                FontSize="13"
                                TextDecorations="Underline"
-                               Foreground="{StaticResource BrAccentPrimary}"
+                               Foreground="{StaticResource BrAccent}"
                                HorizontalAlignment="Center"
                                TextAlignment="Center"
                                Cursor="Hand"
