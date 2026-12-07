@@ -19,14 +19,7 @@ public static class SafeArchivePath
 {
     public static string Resolve(string destinationDir, string entryPath)
     {
-        if (string.IsNullOrWhiteSpace(entryPath))
-            throw new InvalidOperationException("Archive entry has an empty path.");
-
-        // Archives built on Windows use '\' separators. Normalize them so a Windows-style
-        // traversal entry can't become a literal (but still unwanted) '..\evil.dll' file on Linux.
-        var normalized = OperatingSystem.IsWindows()
-            ? entryPath.Replace('/', '\\')
-            : entryPath.Replace('\\', '/');
+        var normalized = Normalize(entryPath);
 
         if (Path.IsPathRooted(normalized))
             throw new InvalidOperationException($"Archive entry '{entryPath}' is an absolute path.");
@@ -51,5 +44,41 @@ public static class SafeArchivePath
                 $"Archive entry '{entryPath}' would extract outside destination directory.");
 
         return fullDest;
+    }
+
+    /// <summary>
+    /// Same guard as <see cref="Resolve"/> for archives whose files live under a common top-level
+    /// folder: the prefix is stripped first, then the remaining entry is validated as a relative
+    /// path inside <paramref name="destinationDir"/>. Custom-version imports previously did this
+    /// with an unconditional OrdinalIgnoreCase containment check, which on Linux accepted a
+    /// case-variant sibling directory ("../OPTISCALER/...") as being inside the cache folder.
+    /// </summary>
+    public static string ResolveWithCommonPrefix(
+        string destinationDir, string entryPath, string commonPrefix)
+    {
+        var normalized = Normalize(entryPath);
+        if (!string.IsNullOrEmpty(commonPrefix))
+        {
+            var prefix = Normalize(commonPrefix);
+            if (normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                normalized = normalized[prefix.Length..];
+        }
+
+        if (string.IsNullOrEmpty(normalized))
+            throw new InvalidOperationException("Archive entry has an empty path.");
+
+        return Resolve(destinationDir, normalized);
+    }
+
+    private static string Normalize(string entryPath)
+    {
+        if (string.IsNullOrWhiteSpace(entryPath))
+            throw new InvalidOperationException("Archive entry has an empty path.");
+
+        // Archives built on Windows use '\' separators. Normalize them so a Windows-style
+        // traversal entry can't become a literal (but still unwanted) '..\evil.dll' file on Linux.
+        return OperatingSystem.IsWindows()
+            ? entryPath.Replace('/', '\\')
+            : entryPath.Replace('\\', '/');
     }
 }

@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Views;
 using System.Collections.Concurrent;
@@ -154,6 +155,11 @@ public class GameScannerService
                 }
             }
 
+            // Launchers can report the same install dir (Heroic vs. native Epic/GOG, Lutris
+            // shortcuts into Steam, overlapping custom folders). Collapse them before analysis
+            // so a single installation is not shown twice with different AppIds.
+            allScannedGames = ScanGameListHelper.Deduplicate(allScannedGames);
+
             // ── 3. Parallel game analysis (up to 4 concurrent) ─────────────────
             var analyzer = new GameAnalyzerService();
             var games = new Game[allScannedGames.Count];
@@ -166,7 +172,7 @@ public class GameScannerService
 
             GameAnalyzerService.FlushCacheToDisk();
 
-            var result = games.OrderBy(g => g.Platform).ThenBy(g => g.Name).ToList();
+            var result = ScanGameListHelper.Order(games);
             DebugWindow.Log($"[Scanner] Scan completed. Found {result.Count} games (UpscalerFilter={scanConfig.UpscalerFilter}).");
             return result;
         });

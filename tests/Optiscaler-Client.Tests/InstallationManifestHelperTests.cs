@@ -175,4 +175,31 @@ public class InstallationManifestHelperTests
     [Fact]
     public void ShouldRemovePluginsDirectory_NoKnownNamesMeansOnlyEmptyFolderIsRemoved()
         => Assert.False(InstallationManifestHelper.ShouldRemovePluginsDirectory(["plugins/OptiPatcher.asi"]));
+
+    [Fact]
+    public void GetSafeRelativePaths_DropsManifestEntriesThatEscapeTheGameDirectory()
+    {
+        var manifestPaths = new[]
+        {
+            "OptiScaler.dll",
+            "plugins/OptiPatcher.asi",
+            ".." + Path.DirectorySeparatorChar + "other-game" + Path.DirectorySeparatorChar + "save.dll",
+            "sub/../../evil.dll",
+            "..\\evil.dll",
+            Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "etc", "passwd"),
+            ""
+        };
+
+        Assert.Equal(
+            new[] { "OptiScaler.dll", "plugins/OptiPatcher.asi" },
+            InstallationManifestHelper.GetSafeRelativePaths(manifestPaths));
+    }
+
+    [Fact]
+    public void IsSafeRelativePath_RejectsRootAndBlankPaths()
+    {
+        Assert.False(InstallationManifestHelper.IsSafeRelativePath("   "));
+        Assert.False(InstallationManifestHelper.IsSafeRelativePath(Path.GetPathRoot(Path.GetTempPath())!));
+        Assert.True(InstallationManifestHelper.IsSafeRelativePath("OptiScaler/streamline/sl.common.dll"));
+    }
 }

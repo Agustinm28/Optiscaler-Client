@@ -88,6 +88,23 @@ namespace OptiscalerClient.Helpers
             return map;
         }
 
+        /// <summary>
+        /// Filters manifest-supplied relative paths before any destructive use (delete, overwrite,
+        /// restore). The backup store and legacy in-folder manifest are user-editable files, so a
+        /// tampered <c>RelativePath</c> must never be allowed to point outside the game directory.
+        /// </summary>
+        public static IReadOnlyList<string> GetSafeRelativePaths(IEnumerable<string> relativePaths)
+        {
+            var safe = new List<string>();
+            foreach (var relativePath in relativePaths)
+                if (IsSafeRelativePath(relativePath))
+                    safe.Add(relativePath);
+            return safe;
+        }
+
+        public static bool IsSafeRelativePath(string relativePath) =>
+            SafePath.IsSafeRelativePath(relativePath);
+
         /// <summary>Records a file mutation in the manifest: an existing game file goes to
         /// FilesOverwritten (restored on uninstall), a newly created file to FilesCreated (deleted
         /// on uninstall). A repeated mutation of the same path updates the existing record.</summary>

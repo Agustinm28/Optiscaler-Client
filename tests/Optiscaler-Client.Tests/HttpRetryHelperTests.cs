@@ -218,6 +218,113 @@ public class HttpRetryHelperTests
         Assert.Contains("Request timed out after 0s", error.Message);
     }
 
+    [Fact]
+    public async Task DownloadToFileAsync_PublishesOnlyACompleteFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "optic-download-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var dest = Path.Combine(dir, "package.zip");
+        var handler = new StubHandler((_, _) => Task.FromResult(Response(HttpStatusCode.OK)));
+        using var client = new HttpClient(handler);
+
+        try
+        {
+            await HttpRetryHelper.DownloadToFileAsync(() => client, Url, dest);
+
+            Assert.Equal("attempt 1", File.ReadAllText(dest));
+            Assert.False(File.Exists(dest + ".part"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadToFileAsync_InterruptedBodyLeavesNoPartialOrOverwrittenDestination()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "optic-download-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var dest = Path.Combine(dir, "package.zip");
+        File.WriteAllText(dest, "original");
+        var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new PartialStream())
+        }));
+        using var client = new HttpClient(handler);
+
+        try
+        {
+            await Assert.ThrowsAsync<IOException>(() =>
+                HttpRetryHelper.DownloadToFileAsync(() => client, Url, dest, maxRetries: 0));
+
+            Assert.Equal("original", File.ReadAllText(dest));
+            Assert.False(File.Exists(dest + ".part"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadToFileAsync_PreCancelledTokenMakesNoRequest()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "optic-download-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var dest = Path.Combine(dir, "package.zip");
+        var handler = new StubHandler((_, _) => Task.FromResult(Response(HttpStatusCode.OK)));
+        using var client = new HttpClient(handler);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                HttpRetryHelper.DownloadToFileAsync(() => client, Url, dest, cancellationToken: cts.Token));
+
+            Assert.Equal(0, handler.CallCount);
+            Assert.False(File.Exists(dest));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>Yields a few bytes, then fails the way a dropped connection does mid-download.</summary>
+    private sealed class PartialStream : Stream
+    {
+        private bool _firstRead = true;
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            if (!_firstRead)
+                throw new IOException("connection reset mid-body");
+            _firstRead = false;
+            var bytes = System.Text.Encoding.UTF8.GetBytes("PARTIAL");
+            bytes.CopyTo(buffer);
+            return bytes.Length;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     private static HttpResponseMessage Response(HttpStatusCode statusCode, int attempt = 1)
         => new(statusCode)
         {

@@ -1,3 +1,4 @@
+using OptiscalerClient.Helpers;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text.RegularExpressions;
@@ -10,6 +11,10 @@ public class LinuxGpuDetectionService : IGpuDetectionService
     private readonly object _gpuCacheLock = new();
     private GpuInfo[]? _cachedGpus;
     private bool _hasCachedGpus;
+    private DateTime _cacheTimestampUtc;
+    // Detection is cached to keep the UI responsive, but not forever: hot-plugging a GPU or
+    // updating the driver must eventually show up without restarting the app.
+    private static readonly TimeSpan _cacheLifetime = TimeSpan.FromMinutes(5);
     private Dictionary<string, NvidiaSmiEntry>? _nvidiaSmiEntries;
 
     private sealed class NvidiaSmiEntry
@@ -26,7 +31,8 @@ public class LinuxGpuDetectionService : IGpuDetectionService
     {
         lock (_gpuCacheLock)
         {
-            if (!forceRefresh && _hasCachedGpus && _cachedGpus is not null)
+            if (!forceRefresh && _hasCachedGpus && _cachedGpus is not null &&
+                !GpuSelectionHelper.ShouldRefreshCache(_cacheTimestampUtc, DateTime.UtcNow, _cacheLifetime))
                 return _cachedGpus;
 
             _nvidiaSmiEntries = null;
@@ -34,6 +40,7 @@ public class LinuxGpuDetectionService : IGpuDetectionService
             var result = DetectGPUsCore();
             _cachedGpus = result;
             _hasCachedGpus = true;
+            _cacheTimestampUtc = DateTime.UtcNow;
             return result;
         }
     }
@@ -538,6 +545,7 @@ public class LinuxGpuDetectionService : IGpuDetectionService
         {
             _cachedGpus = null;
             _hasCachedGpus = false;
+            _cacheTimestampUtc = default;
             _nvidiaSmiEntries = null;
         }
 

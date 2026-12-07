@@ -735,55 +735,14 @@ namespace OptiscalerClient.Services
         /// a 64 KB buffer. Applies a per-attempt timeout and retries with exponential backoff.
         /// Partial files are deleted before each retry.
         /// </summary>
-        internal static async Task StreamToFileAsync(
+        internal static Task StreamToFileAsync(
             Func<HttpClient> getClient, string url, string destPath,
             IProgress<double>? progress = null, long estimatedBytes = 20 * 1024 * 1024,
             int maxRetries = 3, int timeoutSeconds = 120,
             CancellationToken cancellationToken = default)
-        {
-            int[] backoff = { 2000, 5000, 10000 };
-            Exception? lastEx = null;
-            for (int attempt = 0; attempt <= maxRetries; attempt++)
-            {
-                if (attempt > 0)
-                {
-                    DebugWindow.Log($"[Download] Retry {attempt}/{maxRetries} for {Path.GetFileName(url)}");
-                    try { if (File.Exists(destPath)) File.Delete(destPath); } catch { }
-                }
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-                try
-                {
-                    using var response = await getClient().GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                    response.EnsureSuccessStatusCode();
-                    var totalBytes = response.Content.Headers.ContentLength ?? estimatedBytes;
-                    long totalRead = 0;
-                    using var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536);
-                    using var stream = await response.Content.ReadAsStreamAsync(cts.Token);
-                    var buffer = new byte[65536];
-                    int read;
-                    while ((read = await stream.ReadAsync(buffer.AsMemory(), cts.Token)) > 0)
-                    {
-                        await fs.WriteAsync(buffer.AsMemory(0, read), cts.Token);
-                        totalRead += read;
-                        progress?.Report((double)totalRead / totalBytes * 100.0);
-                    }
-                    progress?.Report(100.0);
-                    return;
-                }
-                catch (Exception ex) when (ex is HttpRequestException
-                    || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
-                {
-                    lastEx = ex is OperationCanceledException
-                        ? new TimeoutException($"Download timed out after {timeoutSeconds}s (attempt {attempt + 1})")
-                        : ex;
-                    DebugWindow.Log($"[Download] Attempt {attempt + 1}/{maxRetries + 1} failed: {lastEx.Message}");
-                }
-                if (attempt < maxRetries)
-                    await Task.Delay(backoff[Math.Min(attempt, backoff.Length - 1)], cancellationToken);
-            }
-            throw lastEx!;
-        }
+            => HttpRetryHelper.DownloadToFileAsync(
+                getClient, url, destPath, progress, estimatedBytes, maxRetries, timeoutSeconds,
+                cancellationToken);
 
         // ─────────────────────────────────────────────────────────────────────────
 
@@ -1248,7 +1207,7 @@ namespace OptiscalerClient.Services
         /// Returns the cache directory for a specific Extras (FSR 4 Swap) DLL version.
         /// </summary>
         public string GetExtrasDllCachePath(string version)
-            => Path.Combine(_cacheDir, "Extras", version);
+            => Path.Combine(_cacheDir, "Extras", SanitizeCacheSegment(version));
 
         /// <summary>
         /// Returns true if the DLL for the given Extras version is already cached.
@@ -1395,7 +1354,7 @@ namespace OptiscalerClient.Services
 
             Directory.CreateDirectory(extractDir);
 
-            var tempZip = Path.Combine(Path.GetTempPath(), $"Extras_{version}_{Guid.NewGuid()}.zip");
+            var tempZip = Path.Combine(Path.GetTempPath(), $"Extras_{SanitizeCacheSegment(version)}_{Guid.NewGuid()}.zip");
             DebugWindow.Log($"[ExtrasDownload] Downloading {downloadUrl}");
 
             try
@@ -2357,10 +2316,10 @@ namespace OptiscalerClient.Services
         /// Returns the cache directory for a specific Fakenvapi version.
         /// </summary>
         public string GetFakenvapiCachePath(string version)
-            => Path.Combine(_cacheDir, "Fakenvapi", version);
+            => Path.Combine(_cacheDir, "Fakenvapi", SanitizeCacheSegment(version));
 
         public string GetHelixSRCachePath(string version)
-            => Path.Combine(_cacheDir, "HelixSR", version);
+            => Path.Combine(_cacheDir, "HelixSR", SanitizeCacheSegment(version));
 
         public bool IsHelixSRCached(string version)
         {
@@ -2724,7 +2683,7 @@ namespace OptiscalerClient.Services
         /// Returns the cache directory for a specific OptiPatcher version.
         /// </summary>
         public string GetOptiPatcherCachePath(string version)
-            => Path.Combine(_cacheDir, "OptiPatcher", version);
+            => Path.Combine(_cacheDir, "OptiPatcher", SanitizeCacheSegment(version));
 
         /// <summary>
         /// Returns true if OptiPatcher.asi for the given version is already cached.
@@ -2889,7 +2848,7 @@ namespace OptiscalerClient.Services
 
         /// <summary>Returns the cache directory for a specific XeFGUnlock version.</summary>
         public string GetXeFGUnlockCachePath(string version)
-            => Path.Combine(_cacheDir, "XeFGUnlock", version);
+            => Path.Combine(_cacheDir, "XeFGUnlock", SanitizeCacheSegment(version));
 
         /// <summary>
         /// Downloads and extracts XeFGUnlock.asi (and XeFGUnlock.ini, if the release bundles one)
@@ -2963,7 +2922,7 @@ namespace OptiscalerClient.Services
 
             Directory.CreateDirectory(cacheDir);
 
-            var tempZip = Path.Combine(Path.GetTempPath(), $"XeFGUnlock_{version}_{Guid.NewGuid()}.zip");
+            var tempZip = Path.Combine(Path.GetTempPath(), $"XeFGUnlock_{SanitizeCacheSegment(version)}_{Guid.NewGuid()}.zip");
             DebugWindow.Log($"[XeFGUnlockDownload] Downloading {downloadUrl}");
 
             try
@@ -3200,7 +3159,7 @@ namespace OptiscalerClient.Services
                 Directory.CreateDirectory(extractPath);
                 DebugWindow.Log($"[Download] Created cache directory: {extractPath}");
 
-                var tempZip = Path.Combine(Path.GetTempPath(), $"OptiScaler_{version}_{Guid.NewGuid()}.zip");
+                var tempZip = Path.Combine(Path.GetTempPath(), $"OptiScaler_{SanitizeCacheSegment(version)}_{Guid.NewGuid()}.zip");
                 DebugWindow.Log($"[Download] Streaming from: {Path.GetFileName(downloadUrl)}");
 
                 try
@@ -3492,13 +3451,9 @@ namespace OptiscalerClient.Services
             return true;
         }
 
-        private static string SanitizeCacheSegment(string value)
-        {
-            var sanitized = value;
-            foreach (var invalid in Path.GetInvalidFileNameChars())
-                sanitized = sanitized.Replace(invalid, '_');
-            return string.IsNullOrWhiteSpace(sanitized) ? "unknown" : sanitized;
-        }
+        // Remote release tags/keys become folder and file names. SafePath also neutralizes
+        // separators and "." / "..", which Path.GetInvalidFileNameChars alone does not on Unix.
+        private static string SanitizeCacheSegment(string value) => SafePath.SanitizeSegment(value);
 
         public static bool IsOptiScalerDownloadActive(string version)
         {
@@ -3663,13 +3618,13 @@ namespace OptiscalerClient.Services
             }
         }
 
-        public string GetOptiScalerCachePath() => Path.Combine(_cacheDir, "OptiScaler", OptiScalerVersion ?? "latest");
-        public string GetOptiScalerCachePath(string version) => Path.Combine(_cacheDir, "OptiScaler", version);
+        public string GetOptiScalerCachePath() => Path.Combine(_cacheDir, "OptiScaler", SanitizeCacheSegment(OptiScalerVersion ?? "latest"));
+        public string GetOptiScalerCachePath(string version) => Path.Combine(_cacheDir, "OptiScaler", SanitizeCacheSegment(version));
         public string GetFakenvapiCachePath() => Path.Combine(_cacheDir, "Fakenvapi");
         /// <summary>Returns the cache directory for NukemFG files (legacy flat path).</summary>
         public string GetNukemFGCachePath() => Path.Combine(_cacheDir, "NukemFG");
         /// <summary>Returns the cache directory for a specific NukemFG version.</summary>
-        public string GetNukemFGCachePath(string version) => Path.Combine(_cacheDir, "NukemFG", version);
+        public string GetNukemFGCachePath(string version) => Path.Combine(_cacheDir, "NukemFG", SanitizeCacheSegment(version));
         public string GetNukemFGDllPath() => Path.Combine(GetNukemFGCachePath(), "dlssg_to_fsr3_amd_is_better.dll");
         public string GetNukemFGDllPath(string version) => Path.Combine(GetNukemFGCachePath(version), "dlssg_to_fsr3_amd_is_better.dll");
 
@@ -3708,7 +3663,7 @@ namespace OptiscalerClient.Services
 
         public void DeleteOptiScalerCache(string version)
         {
-            var cachePath = Path.Combine(_cacheDir, "OptiScaler", version);
+            var cachePath = Path.Combine(_cacheDir, "OptiScaler", SanitizeCacheSegment(version));
             if (Directory.Exists(cachePath))
             {
                 Directory.Delete(cachePath, true);
@@ -3802,15 +3757,9 @@ namespace OptiscalerClient.Services
 
         private static void ExtractEntry(string? key, string targetDir, string commonPrefix, Action<Stream> writeAction)
         {
-            var entryKey = (key ?? "").Replace('/', Path.DirectorySeparatorChar);
-            if (!string.IsNullOrEmpty(commonPrefix) && entryKey.StartsWith(commonPrefix, StringComparison.OrdinalIgnoreCase))
-                entryKey = entryKey.Substring(commonPrefix.Length);
-            if (string.IsNullOrEmpty(entryKey)) return;
-
-            // Guard against path traversal
-            var destPath = Path.GetFullPath(Path.Combine(targetDir, entryKey));
-            if (!destPath.StartsWith(Path.GetFullPath(targetDir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                return;
+            // Central guard: prefix stripping plus platform-correct containment, so a Windows-style
+            // "..\" entry or a case-variant sibling directory cannot escape the custom-version cache.
+            var destPath = SafeArchivePath.ResolveWithCommonPrefix(targetDir, key ?? "", commonPrefix);
 
             var destDir = Path.GetDirectoryName(destPath);
             if (!string.IsNullOrEmpty(destDir))
@@ -3820,14 +3769,7 @@ namespace OptiscalerClient.Services
             writeAction(fileStream);
         }
 
-        internal static string SanitizeVersionName(string name)
-        {
-            var invalid = Path.GetInvalidFileNameChars();
-            var sb = new System.Text.StringBuilder(name.Length);
-            foreach (var c in name)
-                sb.Append(invalid.Contains(c) ? '_' : c);
-            return sb.ToString();
-        }
+        internal static string SanitizeVersionName(string name) => SafePath.SanitizeSegment(name);
 
         private static string FindCommonArchivePrefix(System.Collections.Generic.List<string?> keys)
         {
@@ -3891,7 +3833,7 @@ namespace OptiscalerClient.Services
 
         public void DeleteOptiPatcherCache(string version)
         {
-            var cachePath = Path.Combine(_cacheDir, "OptiPatcher", version);
+            var cachePath = Path.Combine(_cacheDir, "OptiPatcher", SanitizeCacheSegment(version));
             if (Directory.Exists(cachePath))
             {
                 Directory.Delete(cachePath, true);
@@ -3900,7 +3842,7 @@ namespace OptiscalerClient.Services
 
         public void DeleteExtrasCache(string version)
         {
-            var cachePath = Path.Combine(_cacheDir, "Extras", version);
+            var cachePath = Path.Combine(_cacheDir, "Extras", SanitizeCacheSegment(version));
             if (Directory.Exists(cachePath))
             {
                 Directory.Delete(cachePath, true);
@@ -4025,7 +3967,7 @@ namespace OptiscalerClient.Services
         private static readonly string[] KnownDlssEnablerFileNames = { "version.dll", "dlss-enabler-headless.dll" };
 
         public string GetDlssEnablerCachePath() => Path.Combine(_cacheDir, "DlssEnabler");
-        public string GetDlssEnablerCachePath(string name) => Path.Combine(_cacheDir, "DlssEnabler", name);
+        public string GetDlssEnablerCachePath(string name) => Path.Combine(_cacheDir, "DlssEnabler", SanitizeCacheSegment(name));
         public string GetDlssEnablerDllPath(string name) => Path.Combine(GetDlssEnablerCachePath(name), "dlss-enabler-headless.dll");
 
         public bool IsDlssEnablerCached(string name) => File.Exists(GetDlssEnablerDllPath(name));
@@ -4148,7 +4090,7 @@ namespace OptiscalerClient.Services
         public static string StripDlssEnablerMirrorTag(string tag) => tag.Substring(DlssEnablerMirrorTagPrefix.Length);
 
         public string GetDlssEnablerMirrorCachePath() => Path.Combine(_cacheDir, "DlssEnabler", "Mirror");
-        public string GetDlssEnablerMirrorCachePath(string version) => Path.Combine(_cacheDir, "DlssEnabler", "Mirror", version);
+        public string GetDlssEnablerMirrorCachePath(string version) => Path.Combine(_cacheDir, "DlssEnabler", "Mirror", SanitizeCacheSegment(version));
         public string GetDlssEnablerMirrorDllPath(string version) => Path.Combine(GetDlssEnablerMirrorCachePath(version), "dlss-enabler-headless.dll");
 
         public bool IsDlssEnablerMirrorCached(string version) => File.Exists(GetDlssEnablerMirrorDllPath(version));
@@ -4437,7 +4379,7 @@ namespace OptiscalerClient.Services
             }
             if (string.IsNullOrEmpty(downloadUrl)) throw new VersionUnavailableException(version, "Could not find HelixSR download URL for this version.");
             Directory.CreateDirectory(cacheDir);
-            var tempFile = Path.Combine(Path.GetTempPath(), $"helixsr_{version}_{Guid.NewGuid():N}.zip");
+            var tempFile = Path.Combine(Path.GetTempPath(), $"helixsr_{SanitizeCacheSegment(version)}_{Guid.NewGuid():N}.zip");
             try
             {
                 await StreamToFileAsync(() => _httpClient, downloadUrl, tempFile, progress);

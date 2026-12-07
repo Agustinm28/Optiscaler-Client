@@ -1,5 +1,6 @@
 using System.Management;
 using Microsoft.Win32;
+using OptiscalerClient.Helpers;
 using System.Runtime.Versioning;
 
 namespace OptiscalerClient.Services
@@ -18,6 +19,7 @@ namespace OptiscalerClient.Services
         private static readonly TimeSpan _cacheLifetime = TimeSpan.FromMinutes(5);
 
         private static List<RegistryVramEntry>? _cachedRegistryEntries;
+        private static DateTime _registryCacheTimestampUtc;
 
         private readonly record struct RegistryVramEntry(string? AdapterString, string? DriverDesc, ulong Bytes);
 
@@ -28,7 +30,8 @@ namespace OptiscalerClient.Services
         {
             lock (_cacheLock)
             {
-                if (_cachedGpus != null && DateTime.UtcNow - _cacheTimestampUtc < _cacheLifetime)
+                if (_cachedGpus != null &&
+                    !GpuSelectionHelper.ShouldRefreshCache(_cacheTimestampUtc, DateTime.UtcNow, _cacheLifetime))
                 {
                     return _cachedGpus;
                 }
@@ -245,7 +248,10 @@ namespace OptiscalerClient.Services
         {
             lock (_cacheLock)
             {
-                if (_cachedRegistryEntries != null)
+                // Same lifetime as the WMI cache: a driver update rewrites qwMemorySize in the
+                // registry, and a transient read failure must be retryable without a restart.
+                if (_cachedRegistryEntries != null &&
+                    !GpuSelectionHelper.ShouldRefreshCache(_registryCacheTimestampUtc, DateTime.UtcNow, _cacheLifetime))
                 {
                     return _cachedRegistryEntries;
                 }
@@ -255,11 +261,17 @@ namespace OptiscalerClient.Services
 
             lock (_cacheLock)
             {
-                if (_cachedRegistryEntries == null)
+                if (entries.Count == 0)
                 {
-                    _cachedRegistryEntries = entries;
+                    // A failed or empty probe must not evict a previously good result, nor be
+                    // cached itself: the next detection should retry instead of reporting 0 VRAM
+                    // for the whole lifetime. Keep the old value but mark it immediately stale.
+                    _registryCacheTimestampUtc = default;
+                    return _cachedRegistryEntries ?? entries;
                 }
 
+                _cachedRegistryEntries = entries;
+                _registryCacheTimestampUtc = DateTime.UtcNow;
                 return _cachedRegistryEntries;
             }
         }

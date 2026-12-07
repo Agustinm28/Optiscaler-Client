@@ -26,7 +26,7 @@ namespace OptiscalerClient.Services;
 public class GameAnalyzerService
 {
     private static readonly object _cacheLock = new();
-    private static readonly Dictionary<string, AnalysisCacheEntry> _analysisCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, ScanAnalysisCacheEntry> _analysisCache = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] _dlssNames = new[] { "nvngx_dlss.dll" };
     private static readonly string[] _dlssFrameGenNames = new[] { "nvngx_dlssg.dll" };
@@ -71,12 +71,13 @@ public class GameAnalyzerService
     // Bump the file name whenever detection logic changes what a cached entry would contain:
     // entries are keyed only by the directory's write stamp, so an old result would otherwise
     // survive the update for every game whose folder didn't change (v2: FSR upscaler tiering,
-    // v3: HasAntiCheat).
-    private static readonly string _diskCachePath = Path.Combine(AppPaths.GetAppDataRoot(), "analysis_cache_v3.json");
+    // v3: HasAntiCheat, v4: FSR4 swap / NR bridge / dlssg_for_sm86 / DLSS-NR-on-AMD flags).
+    private static readonly string _diskCachePath = Path.Combine(AppPaths.GetAppDataRoot(), "analysis_cache_v4.json");
     private static readonly string[] _legacyDiskCachePaths =
     {
         Path.Combine(AppPaths.GetAppDataRoot(), "analysis_cache.json"),
-        Path.Combine(AppPaths.GetAppDataRoot(), "analysis_cache_v2.json")
+        Path.Combine(AppPaths.GetAppDataRoot(), "analysis_cache_v2.json"),
+        Path.Combine(AppPaths.GetAppDataRoot(), "analysis_cache_v3.json")
     };
     private static volatile bool _diskCacheLoaded = false;
 
@@ -506,7 +507,7 @@ public class GameAnalyzerService
 
     private static void SaveAnalysisCache(Game game, string installPath, DateTime directoryWriteStamp)
     {
-        var snapshot = AnalysisCacheEntry.FromGame(game, directoryWriteStamp);
+        var snapshot = ScanAnalysisCacheEntry.FromGame(game, directoryWriteStamp);
         lock (_cacheLock)
         {
             _analysisCache[installPath] = snapshot;
@@ -670,7 +671,7 @@ public class GameAnalyzerService
                     if (File.Exists(legacy)) File.Delete(legacy);
                 if (!File.Exists(_diskCachePath)) return;
                 var json = File.ReadAllText(_diskCachePath);
-                var loaded = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, AnalysisCacheEntry>>(json);
+                var loaded = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, ScanAnalysisCacheEntry>>(json);
                 if (loaded == null) return;
 
                 foreach (var kv in loaded)
@@ -689,10 +690,10 @@ public class GameAnalyzerService
     {
         try
         {
-            Dictionary<string, AnalysisCacheEntry> snapshot;
+            Dictionary<string, ScanAnalysisCacheEntry> snapshot;
             lock (_cacheLock)
             {
-                snapshot = new Dictionary<string, AnalysisCacheEntry>(_analysisCache, StringComparer.OrdinalIgnoreCase);
+                snapshot = new Dictionary<string, ScanAnalysisCacheEntry>(_analysisCache, StringComparer.OrdinalIgnoreCase);
             }
             var dir = Path.GetDirectoryName(_diskCachePath)!;
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
@@ -1058,70 +1059,5 @@ public class GameAnalyzerService
             searchFrom = pos + 1;
         }
         return false;
-    }
-
-    private sealed class AnalysisCacheEntry
-    {
-        public DateTime DirectoryWriteStampUtc { get; set; }
-        public string? DlssVersion { get; set; }
-        public string? DlssPath { get; set; }
-        public bool DlssViaOptiscaler { get; set; }
-        public string? DlssFrameGenVersion { get; set; }
-        public string? DlssFrameGenPath { get; set; }
-        public string? FsrVersion { get; set; }
-        public string? FsrPath { get; set; }
-        public bool FsrViaOptiscaler { get; set; }
-        public string? XessVersion { get; set; }
-        public string? XessPath { get; set; }
-        public bool XessViaOptiscaler { get; set; }
-        public bool IsOptiscalerInstalled { get; set; }
-        public string? OptiscalerVersion { get; set; }
-        public bool IsHelixSRInstalled { get; set; }
-        public string? HelixSRVersion { get; set; }
-        public bool HasAntiCheat { get; set; }
-
-        public static AnalysisCacheEntry FromGame(Game game, DateTime directoryWriteStampUtc)
-        {
-            return new AnalysisCacheEntry
-            {
-                DirectoryWriteStampUtc = directoryWriteStampUtc,
-                DlssVersion = game.DlssVersion,
-                DlssPath = game.DlssPath,
-                DlssViaOptiscaler = game.DlssViaOptiscaler,
-                DlssFrameGenVersion = game.DlssFrameGenVersion,
-                DlssFrameGenPath = game.DlssFrameGenPath,
-                FsrVersion = game.FsrVersion,
-                FsrPath = game.FsrPath,
-                FsrViaOptiscaler = game.FsrViaOptiscaler,
-                XessVersion = game.XessVersion,
-                XessPath = game.XessPath,
-                XessViaOptiscaler = game.XessViaOptiscaler,
-                IsOptiscalerInstalled = game.IsOptiscalerInstalled,
-                OptiscalerVersion = game.OptiscalerVersion,
-                IsHelixSRInstalled = game.IsHelixSRInstalled,
-                HelixSRVersion = game.HelixSRVersion,
-                HasAntiCheat = game.HasAntiCheat
-            };
-        }
-
-        public void ApplyTo(Game game)
-        {
-            game.DlssVersion = DlssVersion;
-            game.DlssPath = DlssPath;
-            game.DlssViaOptiscaler = DlssViaOptiscaler;
-            game.DlssFrameGenVersion = DlssFrameGenVersion;
-            game.DlssFrameGenPath = DlssFrameGenPath;
-            game.FsrVersion = FsrVersion;
-            game.FsrPath = FsrPath;
-            game.FsrViaOptiscaler = FsrViaOptiscaler;
-            game.XessVersion = XessVersion;
-            game.XessPath = XessPath;
-            game.XessViaOptiscaler = XessViaOptiscaler;
-            game.IsOptiscalerInstalled = IsOptiscalerInstalled;
-            game.OptiscalerVersion = OptiscalerVersion;
-            game.IsHelixSRInstalled = IsHelixSRInstalled;
-            game.HelixSRVersion = HelixSRVersion;
-            game.HasAntiCheat = HasAntiCheat;
-        }
     }
 }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Collections.Generic;
+using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Views;
 
@@ -235,100 +236,15 @@ namespace OptiscalerClient.Services
 
             try
             {
-                var lines = templateContent.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
-                var modifiedLines = new List<string>();
-                string? currentSection = null;
-
-                // Add header comment
-                modifiedLines.Add($"; OptiScaler Configuration - Generated from profile: {profile.Name}");
-                modifiedLines.Add($"; {profile.Description}");
-                modifiedLines.Add($"; Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-                modifiedLines.Add("");
-
-                // Tracks (section, key) pairs actually found and overridden while walking the
-                // template, so anything left over afterward is a profile setting the template
-                // didn't already contain — e.g. a key added by a newer OptiScaler release than
-                // whatever version's ini this game happens to have cached. Without this, such
-                // settings were silently dropped instead of ending up in the generated ini at all.
-                var applied = new HashSet<(string Section, string Key)>();
-
-                // Index in modifiedLines right after each section's last line, so missing keys
-                // for that section can be inserted in the right place afterward.
-                var sectionEndIndex = new Dictionary<string, int>();
-                string? sectionForInsert = null;
-
-                foreach (var line in lines)
+                // The generated-at timestamp stays here (the helper is deliberately time-free).
+                var header = new[]
                 {
-                    var trimmed = line.Trim();
-
-                    // Track current section
-                    if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
-                    {
-                        if (sectionForInsert != null)
-                            sectionEndIndex[sectionForInsert] = modifiedLines.Count;
-
-                        currentSection = trimmed.Substring(1, trimmed.Length - 2);
-                        sectionForInsert = currentSection;
-                        modifiedLines.Add(line);
-                        continue;
-                    }
-
-                    // Check if this is a setting line (key=value)
-                    if (!string.IsNullOrWhiteSpace(trimmed) &&
-                        !trimmed.StartsWith(";") &&
-                        trimmed.Contains("=") &&
-                        currentSection != null)
-                    {
-                        var parts = trimmed.Split(new[] { '=' }, 2);
-                        if (parts.Length == 2)
-                        {
-                            var key = parts[0].Trim();
-
-                            // Check if this setting is configured in the profile
-                            if (profile.IniSettings.TryGetValue(currentSection, out var sectionSettings) &&
-                                sectionSettings.TryGetValue(key, out var newValue))
-                            {
-                                modifiedLines.Add($"{key}={newValue}");
-                                applied.Add((currentSection, key));
-                                continue;
-                            }
-                        }
-                    }
-
-                    // Keep the line as-is (comments, empty lines, unconfigured settings)
-                    modifiedLines.Add(line);
-                }
-                if (sectionForInsert != null)
-                    sectionEndIndex[sectionForInsert] = modifiedLines.Count;
-
-                // Append whatever the profile configures that the template didn't already have —
-                // as new lines in an existing section, or as a brand-new section at the end.
-                // In-section inserts go bottom-up so each recorded index stays valid; profile order
-                // isn't file order, so a running offset would push keys into the next section.
-                var inSectionInserts = new List<(int At, List<string> Lines)>();
-                foreach (var section in profile.IniSettings)
-                {
-                    var missing = section.Value
-                        .Where(kv => !applied.Contains((section.Key, kv.Key)))
-                        .Select(kv => $"{kv.Key}={kv.Value}")
-                        .ToList();
-                    if (missing.Count == 0) continue;
-
-                    if (sectionEndIndex.TryGetValue(section.Key, out var insertAt))
-                    {
-                        inSectionInserts.Add((insertAt, missing));
-                    }
-                    else
-                    {
-                        modifiedLines.Add("");
-                        modifiedLines.Add($"[{section.Key}]");
-                        modifiedLines.AddRange(missing);
-                    }
-                }
-                foreach (var (at, missing) in inSectionInserts.OrderByDescending(i => i.At))
-                    modifiedLines.InsertRange(at, missing);
-
-                return string.Join(Environment.NewLine, modifiedLines);
+                    $"; OptiScaler Configuration - Generated from profile: {profile.Name}",
+                    $"; {profile.Description}",
+                    $"; Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}",
+                    ""
+                };
+                return PureIniTemplateMergeHelper.MergeTemplate(templateContent, profile.IniSettings, header);
             }
             catch (Exception ex)
             {

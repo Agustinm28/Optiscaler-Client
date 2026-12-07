@@ -19,7 +19,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
@@ -80,9 +79,6 @@ namespace OptiscalerClient.Services
 
         public static bool IsRefreshInProgress => System.Threading.Volatile.Read(ref _refreshInProgress) != 0;
         public static event EventHandler? RefreshCompleted;
-
-        private static readonly Regex SnapshotLinkRegex = new(@"\[!\[Snapshot\]\([^)]*\)\]\(([^)]+)\)", RegexOptions.Compiled);
-        private static readonly Regex NexusLinkRegex = new(@"\[!\[Nexus Mods\]\([^)]*\)\]\(([^)]+)\)", RegexOptions.Compiled);
 
         private readonly string _cacheFile;
         private readonly ComponentManagementService _componentService;
@@ -189,56 +185,16 @@ namespace OptiscalerClient.Services
         /// image rather than assuming a fixed owner/repo, since every maintainer hosts their own
         /// Snapshot build.
         /// </summary>
-        private static List<RenodxModEntry> ParseMarkdownTable(string markdown)
-        {
-            var lines = markdown.Replace("\r\n", "\n").Split('\n');
-            var headerIndex = -1;
-            for (int i = 0; i < lines.Length; i++)
-            {
-                var cells = lines[i].Trim().Split('|');
-                if (cells.Length < 4) continue;
-                // Confirmed 2026-09 via direct fetch: the column is literally "Name", not "Game" —
-                // an earlier research pass (via an AI web-summarizer, not a direct fetch) guessed
-                // "Game" and was wrong, which silently emptied the whole parsed list (every row
-                // failed to match, not just one game) since this header was never found.
-                if (string.Equals(cells[1].Trim(), "Name", StringComparison.OrdinalIgnoreCase) &&
-                    cells[2].Trim().StartsWith("Maintainer", StringComparison.OrdinalIgnoreCase))
+        // Pure parsing lives in PureRenodxWikiHelper; this only maps the BCL-only rows onto the cache model.
+        private static List<RenodxModEntry> ParseMarkdownTable(string markdown) =>
+            PureRenodxWikiHelper.ParseModsTable(markdown)
+                .Select(row => new RenodxModEntry
                 {
-                    headerIndex = i;
-                    break;
-                }
-            }
-            if (headerIndex < 0) return new List<RenodxModEntry>();
-
-            var entries = new List<RenodxModEntry>();
-            for (int i = headerIndex + 2; i < lines.Length; i++) // +2 skips the header and its "|---|" separator row
-            {
-                var line = lines[i].Trim();
-                if (!line.StartsWith("|")) break;
-
-                var cells = line.Split('|');
-                if (cells.Length < 4) continue;
-
-                // Almost always plain text, but a handful of rows wrap the name in a markdown link
-                // (e.g. "[Ori and the Blind Forest: Definitive Edition](https://github.com/.../discussions/223)")
-                // — strip that down to just the visible text so it doesn't poison name matching.
-                var gameName = Regex.Replace(cells[1].Trim(), @"\[([^\]]*)\]\([^)]*\)", "$1").Trim();
-                if (gameName.Length == 0) continue;
-
-                var linksCell = cells[3];
-                var snapshotMatch = SnapshotLinkRegex.Match(linksCell);
-                var nexusMatch = NexusLinkRegex.Match(linksCell);
-
-                entries.Add(new RenodxModEntry
-                {
-                    GameName = gameName,
-                    SnapshotUrl = snapshotMatch.Success ? snapshotMatch.Groups[1].Value.Trim() : null,
-                    NexusUrl = nexusMatch.Success ? nexusMatch.Groups[1].Value.Trim() : null
-                });
-            }
-
-            return entries;
-        }
+                    GameName = row.GameName,
+                    SnapshotUrl = row.SnapshotUrl,
+                    NexusUrl = row.NexusUrl
+                })
+                .ToList();
 
         private void LoadCache()
         {

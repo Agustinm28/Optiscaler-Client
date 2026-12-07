@@ -57,6 +57,28 @@ public sealed class BackupStoreServiceEdgeTests : IDisposable
     }
 
     [Fact]
+    public void FindBackupDirUnder_UsesPlatformCaseSensitiveMatching()
+    {
+        if (OperatingSystem.IsWindows()) return; // NTFS is case-insensitive by design
+
+        var root = NewDir("case-root");
+        var installed = Path.Combine(root, "Installed");
+        Directory.CreateDirectory(installed);
+        var store = new BackupStoreService();
+        store.SaveManifest(installed, new InstallationManifest
+        {
+            OperationStatus = "committed",
+            InstalledGameDirectory = installed
+        });
+
+        var wrongCaseRoot = Path.Combine(Path.GetDirectoryName(root)!,
+            Path.GetFileName(root).ToUpperInvariant());
+
+        Assert.Equal(installed, store.FindBackupDirUnder(root));
+        Assert.Null(store.FindBackupDirUnder(wrongCaseRoot));
+    }
+
+    [Fact]
     public void LoadManifest_ReturnsNullForMissingAndCorruptManifests()
     {
         var store = new BackupStoreService();

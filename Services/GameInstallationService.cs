@@ -1524,6 +1524,8 @@ namespace OptiscalerClient.Services
         {
             var fileName = Path.GetFileName(destPath);
             var relativePath = Path.GetRelativePath(gameDir, destPath);
+            if (!InstallationManifestHelper.IsSafeRelativePath(relativePath))
+                throw new ArgumentException("The DLL swap target must be inside the game directory.", nameof(destPath));
 
             // A file already tracked as overwritten has a known original backed up — never re-backup
             // (that would replace the real original with a backup of already-swapped content, and a
@@ -1792,7 +1794,9 @@ namespace OptiscalerClient.Services
                     ? manifest.FilesCreated.Select(f => f.RelativePath)
                     : manifest.InstalledFiles;
 
-                foreach (var installedFile in filesToDelete.Distinct(StringComparer.OrdinalIgnoreCase))
+                // The external/legacy manifest is user-editable: never trust its paths for deletes.
+                foreach (var installedFile in InstallationManifestHelper.GetSafeRelativePaths(filesToDelete)
+                             .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     try
                     {
@@ -1841,11 +1845,14 @@ namespace OptiscalerClient.Services
                         if (_backupStore.RestoreFile(storeKey ?? gameDir, gameDir, relativePath, overwritten.BackupRelativePath))
                             return true;
 
-                        // Fallback: try legacy in-folder backup
-                        var legacyBackupPath = Path.Combine(legacyBackupDir,
-                            overwritten.BackupRelativePath ?? relativePath);
+                        // Fallback: try legacy in-folder backup. Both sides come from the manifest,
+                        // so both must stay inside their respective roots.
+                        var legacyRelative = overwritten.BackupRelativePath ?? relativePath;
+                        if (!SafePath.TryResolveUnderRoot(legacyBackupDir, legacyRelative, out var legacyBackupPath) ||
+                            !SafePath.TryResolveUnderRoot(gameDir, relativePath, out var legacyTarget))
+                            return false;
                         if (!File.Exists(legacyBackupPath)) return false;
-                        File.Copy(legacyBackupPath, Path.Combine(gameDir, relativePath), overwrite: true);
+                        File.Copy(legacyBackupPath!, legacyTarget!, overwrite: true);
                         return true;
                     }));
                 }
@@ -1857,15 +1864,18 @@ namespace OptiscalerClient.Services
                             return true;
 
                         // Fallback: try legacy in-folder backup
-                        var legacyBackupPath = Path.Combine(legacyBackupDir, relativePath);
+                        if (!SafePath.TryResolveUnderRoot(legacyBackupDir, relativePath, out var legacyBackupPath) ||
+                            !SafePath.TryResolveUnderRoot(gameDir, relativePath, out var legacyTarget))
+                            return false;
                         if (!File.Exists(legacyBackupPath)) return false;
-                        File.Copy(legacyBackupPath, Path.Combine(gameDir, relativePath), overwrite: true);
+                        File.Copy(legacyBackupPath!, legacyTarget!, overwrite: true);
                         return true;
                     }));
                 }
 
                 // Step 3: Remove installed (now-empty) subdirectories, deepest first
-                foreach (var installedDir in manifest.InstalledDirectories.OrderByDescending(d => d.Length))
+                foreach (var installedDir in InstallationManifestHelper.GetSafeRelativePaths(manifest.InstalledDirectories)
+                             .OrderByDescending(d => d.Length))
                 {
                     try
                     {
@@ -2116,7 +2126,8 @@ namespace OptiscalerClient.Services
             var filesToDelete = priorManifest.FilesCreated.Count > 0
                 ? priorManifest.FilesCreated.Select(f => f.RelativePath)
                 : priorManifest.InstalledFiles;
-            foreach (var relativePath in filesToDelete.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var relativePath in InstallationManifestHelper.GetSafeRelativePaths(filesToDelete)
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 try
                 {
@@ -2168,7 +2179,8 @@ namespace OptiscalerClient.Services
             }
 
             // Step 3: remove now-empty installed subdirectories, deepest first.
-            foreach (var installedDir in priorManifest.InstalledDirectories.OrderByDescending(d => d.Length))
+            foreach (var installedDir in InstallationManifestHelper.GetSafeRelativePaths(priorManifest.InstalledDirectories)
+                         .OrderByDescending(d => d.Length))
             {
                 try
                 {
@@ -2312,9 +2324,10 @@ namespace OptiscalerClient.Services
         {
             var result = new RollbackResult();
 
-            foreach (var record in manifest.FilesCreated)
+            foreach (var relativePath in InstallationManifestHelper.GetSafeRelativePaths(
+                         manifest.FilesCreated.Select(f => f.RelativePath)))
             {
-                var fullPath = Path.Combine(gameDir, record.RelativePath);
+                var fullPath = Path.Combine(gameDir, relativePath);
                 if (TryDeleteFileIfExists(fullPath))
                     result.Deleted++;
             }
@@ -2324,13 +2337,15 @@ namespace OptiscalerClient.Services
                 if (!record.ExistedBefore)
                     continue;
 
-                if (TryRestoreFromBackup(gameDir, backupDir, record.RelativePath, record.BackupRelativePath))
+                if (InstallationManifestHelper.IsSafeRelativePath(record.RelativePath) &&
+                    TryRestoreFromBackup(gameDir, backupDir, record.RelativePath, record.BackupRelativePath))
                     result.Restored++;
             }
 
             if (manifest.FilesCreated.Count == 0)
             {
-                foreach (var rel in manifest.InstalledFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (var rel in InstallationManifestHelper.GetSafeRelativePaths(manifest.InstalledFiles)
+                             .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var fullPath = Path.Combine(gameDir, rel);
                     if (TryDeleteFileIfExists(fullPath))
@@ -2340,7 +2355,8 @@ namespace OptiscalerClient.Services
 
             if (manifest.FilesOverwritten.Count == 0)
             {
-                foreach (var rel in manifest.BackedUpFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (var rel in InstallationManifestHelper.GetSafeRelativePaths(manifest.BackedUpFiles)
+                             .Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     if (TryRestoreFromBackup(gameDir, backupDir, rel, rel))
                         result.Restored++;
@@ -2361,6 +2377,8 @@ namespace OptiscalerClient.Services
             {
                 foreach (var record in manifest.FilesCreated)
                 {
+                    if (!InstallationManifestHelper.IsSafeRelativePath(record.RelativePath))
+                        continue;
                     var fullPath = Path.Combine(gameDir, record.RelativePath);
                     if (TryDeleteFileIfExists(fullPath))
                     {
@@ -2372,7 +2390,8 @@ namespace OptiscalerClient.Services
                 // 2) Ensure overwritten files were restored.
                 foreach (var record in manifest.FilesOverwritten)
                 {
-                    if (!record.ExistedBefore)
+                    if (!record.ExistedBefore ||
+                        !InstallationManifestHelper.IsSafeRelativePath(record.RelativePath))
                         continue;
 
                     var targetPath = Path.Combine(gameDir, record.RelativePath);
@@ -2642,7 +2661,7 @@ namespace OptiscalerClient.Services
                 // Delete user-selected sensitive files
                 if (extraFilesToDelete != null)
                 {
-                    foreach (var sensitiveFile in extraFilesToDelete)
+                    foreach (var sensitiveFile in InstallationManifestHelper.GetSafeRelativePaths(extraFilesToDelete))
                     {
                         var fullPath = Path.Combine(dir, sensitiveFile);
                         try
@@ -2960,16 +2979,18 @@ namespace OptiscalerClient.Services
                     ? relativePath
                     : backupRelativePath;
 
-                var backupPath = Path.Combine(backupDir, effectiveBackupRelative);
+                // Both sides originate in a user-editable manifest: neither may escape its root.
+                if (!SafePath.TryResolveUnderRootWithoutLinks(backupDir, effectiveBackupRelative, out var backupPath) ||
+                    !SafePath.TryResolveUnderRootWithoutLinks(gameDir, relativePath, out var destinationPath))
+                    return false;
                 if (!File.Exists(backupPath))
                     return false;
 
-                var destinationPath = Path.Combine(gameDir, relativePath);
-                var destinationDir = Path.GetDirectoryName(destinationPath);
+                var destinationDir = Path.GetDirectoryName(destinationPath!);
                 if (!string.IsNullOrEmpty(destinationDir) && !Directory.Exists(destinationDir))
                     Directory.CreateDirectory(destinationDir);
 
-                File.Copy(backupPath, destinationPath, overwrite: true);
+                File.Copy(backupPath!, destinationPath!, overwrite: true);
                 return true;
             }
             catch

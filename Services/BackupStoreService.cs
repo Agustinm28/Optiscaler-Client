@@ -129,8 +129,10 @@ namespace OptiscalerClient.Services
 
                     var full = Path.GetFullPath(installed)
                         .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    if (full.Equals(root, StringComparison.OrdinalIgnoreCase) ||
-                        full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    // Case-insensitive matching here would select the wrong backup on Linux
+                    // (where directories are case-sensitive) and restore one game's files into
+                    // another. SafePath applies the platform's own comparison rules.
+                    if (SafePath.IsUnderRoot(root, full))
                     {
                         // ponytail: first match wins — one game root is never expected to hold two
                         // committed backups. Pick the deepest match if that ever stops holding.
@@ -188,8 +190,9 @@ namespace OptiscalerClient.Services
         /// </summary>
         public bool BackupFile(string storeKey, string gameDir, string relativePath)
         {
-            if (!SafePath.TryResolveUnderRoot(gameDir, relativePath, out var src) ||
-                !SafePath.TryResolveUnderRoot(GetFilesDir(storeKey), relativePath, out var dst))
+            // A link planted below either root would redirect the copy outside of it.
+            if (!SafePath.TryResolveUnderRootWithoutLinks(gameDir, relativePath, out var src) ||
+                !SafePath.TryResolveUnderRootWithoutLinks(GetFilesDir(storeKey), relativePath, out var dst))
             {
                 DebugWindow.Log($"[BackupStore] Refusing unsafe backup path '{relativePath}' for '{gameDir}'.");
                 return false;
@@ -215,8 +218,10 @@ namespace OptiscalerClient.Services
         public bool RestoreFile(string storeKey, string gameDir, string relativePath, string? backupRelativePath = null)
         {
             var effectiveRelative = string.IsNullOrWhiteSpace(backupRelativePath) ? relativePath : backupRelativePath;
-            if (!SafePath.TryResolveUnderRoot(GetFilesDir(storeKey), effectiveRelative, out var src) ||
-                !SafePath.TryResolveUnderRoot(gameDir, relativePath, out var dst))
+            // Restoring through a link in the game folder would overwrite a file somewhere else
+            // (potentially outside the game entirely); refuse instead of following it.
+            if (!SafePath.TryResolveUnderRootWithoutLinks(GetFilesDir(storeKey), effectiveRelative, out var src) ||
+                !SafePath.TryResolveUnderRootWithoutLinks(gameDir, relativePath, out var dst))
             {
                 DebugWindow.Log($"[BackupStore] Refusing unsafe restore path '{relativePath}' / '{effectiveRelative}' for '{gameDir}'.");
                 return false;
@@ -340,8 +345,8 @@ namespace OptiscalerClient.Services
             var copiedCount = 0;
             foreach (var relativePath in filesToCopy)
             {
-                if (!SafePath.TryResolveUnderRoot(legacyBackupDir, relativePath, out var src) ||
-                    !SafePath.TryResolveUnderRoot(filesDir, relativePath, out var dst))
+                if (!SafePath.TryResolveUnderRootWithoutLinks(legacyBackupDir, relativePath, out var src) ||
+                    !SafePath.TryResolveUnderRootWithoutLinks(filesDir, relativePath, out var dst))
                 {
                     DebugWindow.Log($"[BackupStore][Migration] Skipping unsafe path '{relativePath}' from '{legacyManifestPath}'.");
                     continue;

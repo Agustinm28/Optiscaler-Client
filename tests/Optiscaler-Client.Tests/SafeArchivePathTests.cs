@@ -66,4 +66,39 @@ public sealed class SafeArchivePathTests
         Assert.Throws<InvalidOperationException>(() =>
             SafeArchivePath.Resolve(root, Path.Combine("..", "OPTISCALER", "evil.dll")));
     }
+
+    [Fact]
+    public void ResolveWithCommonPrefix_StripsPackageFolderAndKeepsNestedFiles()
+    {
+        var prefix = "OptiScaler" + Path.DirectorySeparatorChar;
+        var entry = "OptiScaler/plugins/OptiPatcher.asi";
+
+        Assert.Equal(
+            Path.GetFullPath(Path.Combine(Root, "plugins", "OptiPatcher.asi")),
+            SafeArchivePath.ResolveWithCommonPrefix(Root, entry, prefix));
+    }
+
+    [Theory]
+    [InlineData("OptiScaler/../evil.dll")]
+    [InlineData("OptiScaler/sub/../../evil.dll")]
+    [InlineData("..\\evil.dll")]
+    [InlineData("/etc/passwd")]
+    public void ResolveWithCommonPrefix_RejectsTraversalAfterStripping(string entry)
+    {
+        var prefix = "OptiScaler" + Path.DirectorySeparatorChar;
+        Assert.Throws<InvalidOperationException>(() =>
+            SafeArchivePath.ResolveWithCommonPrefix(Root, entry, prefix));
+    }
+
+    [Fact]
+    public void ResolveWithCommonPrefix_RejectsCaseVariantSiblingOnCaseSensitivePlatforms()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var root = Path.Combine(Path.GetTempPath(), "optic-case", "OptiScaler");
+        // Mirrors the custom-import path: the old OrdinalIgnoreCase check let this land
+        // in the case-variant sibling directory instead of the cache folder.
+        Assert.Throws<InvalidOperationException>(() =>
+            SafeArchivePath.ResolveWithCommonPrefix(root, "../OPTISCALER/evil.dll", ""));
+    }
 }

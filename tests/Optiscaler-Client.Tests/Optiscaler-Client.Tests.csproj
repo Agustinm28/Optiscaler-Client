@@ -58,6 +58,10 @@
     <Compile Include="../../Models/InstallationManifest.cs" Link="Models/InstallationManifest.cs" />
     <Compile Include="../../Models/UpscalingQuality.cs" Link="Models/UpscalingQuality.cs" />
     <Compile Include="../../Models/OutputUpscaler.cs" Link="Models/OutputUpscaler.cs" />
+    <Compile Include="../../Helpers/PureRenodxWikiHelper.cs" Link="Helpers/PureRenodxWikiHelper.cs" />
+    <Compile Include="../../Helpers/PureIniTemplateMergeHelper.cs" Link="Helpers/PureIniTemplateMergeHelper.cs" />
+    <Compile Include="../../Helpers/ScanAnalysisCacheEntry.cs" Link="Helpers/ScanAnalysisCacheEntry.cs" />
+    <Compile Include="../../Helpers/ScanGameListHelper.cs" Link="Helpers/ScanGameListHelper.cs" />
   </ItemGroup>
 
   <!-- Copy the translations next to the test assembly so key parity can be verified on any OS. -->

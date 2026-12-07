@@ -83,6 +83,38 @@ public sealed class BackupStoreServiceTests : IDisposable
     }
 
     [Fact]
+    public void BackupAndRestore_RefuseLinksThatCrossTheirRoots()
+    {
+        var gameDir = NewGameDir("symlink-roots");
+        var outside = Path.Combine(Path.GetTempPath(), "optic-symlink-target-" + Guid.NewGuid().ToString("N") + ".dll");
+        File.WriteAllText(outside, "SECRET");
+        var linkInGame = Path.Combine(gameDir, "linked.dll");
+
+        try
+        {
+            try
+            {
+                File.CreateSymbolicLink(linkInGame, outside);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+            {
+                return; // Link creation requires elevated rights on some Windows machines.
+            }
+
+            var store = new BackupStoreService();
+            Assert.False(store.BackupFile(gameDir, gameDir, "linked.dll"));
+            Assert.False(store.RestoreFile(gameDir, gameDir, "linked.dll"));
+            Assert.Equal("SECRET", File.ReadAllText(outside));
+        }
+        finally
+        {
+            if (new FileInfo(linkInGame).LinkTarget != null)
+                File.Delete(linkInGame);
+            File.Delete(outside);
+        }
+    }
+
+    [Fact]
     public void HasValidBackup_AcceptsOnlyCommittedParseableManifests()
     {
         var gameDir = NewGameDir("manifest-state");

@@ -126,4 +126,29 @@ public class GpuSelectionHelperTests
         Assert.Equal(ampere, GpuSelectionHelper.IsAmpere(gpu));
         Assert.Equal(dlssgSm86, GpuSelectionHelper.IsDlssgSm86Capable(gpu));
     }
+
+    [Fact]
+    public void ShouldRefreshCache_ExpiresAfterLifetimeOrOnClockSkew()
+    {
+        var cachedAt = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+        var lifetime = TimeSpan.FromMinutes(5);
+
+        // A never-populated cache must probe immediately (both detection services start empty,
+        // and Windows' registry-VRAM cache used to stay empty for the whole session on failure).
+        var cases = new (TimeSpan Age, bool Expected)[]
+        {
+            (TimeSpan.Zero, false),
+            (TimeSpan.FromMinutes(4), false),
+            (TimeSpan.FromMinutes(5) - TimeSpan.FromSeconds(1), false),
+            (TimeSpan.FromMinutes(5), true),
+            (TimeSpan.FromMinutes(30), true),
+            (TimeSpan.FromSeconds(-1), true)
+        };
+
+        foreach (var (Age, Expected) in cases)
+            Assert.Equal(Expected,
+                GpuSelectionHelper.ShouldRefreshCache(cachedAt, cachedAt + Age, lifetime));
+
+        Assert.True(GpuSelectionHelper.ShouldRefreshCache(default, cachedAt, lifetime));
+    }
 }

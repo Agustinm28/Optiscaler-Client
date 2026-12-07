@@ -16,6 +16,7 @@
 
 using System;
 using System.IO;
+using System.Text;
 
 namespace OptiscalerClient.Helpers;
 
@@ -74,6 +75,84 @@ public static class SafePath
 
         return pathFull.Equals(rootFull, comparison) ||
                pathFull.StartsWith(GetContainmentPrefix(rootFull), comparison);
+    }
+
+    /// <summary>
+    /// Pure (filesystem-free) check used for paths read from installation manifests: rooted paths,
+    /// <c>..</c> segments and platform-specific traversal are all rejected even when the manifest
+    /// was produced on a different OS (Windows-style <c>..\</c> on Linux is rejected too).
+    /// </summary>
+    public static bool IsSafeRelativePath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return false;
+        if (relativePath.Contains("../", StringComparison.Ordinal) ||
+            relativePath.Contains("..\\", StringComparison.Ordinal))
+            return false;
+
+        return TryResolveUnderRoot(
+            Path.Combine(Path.GetTempPath(), "optic-relative-path-probe"), relativePath, out _);
+    }
+
+    /// <summary>
+    /// Turns untrusted remote metadata (release tags, cache keys, asset names) into a single safe
+    /// path segment. Both separators are replaced so "release/../evil" can never become a parent
+    /// directory reference, and "." / ".." / blank values collapse to "unknown".
+    /// </summary>
+    public static string SanitizeSegment(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return "unknown";
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(value.Length);
+        foreach (var c in value)
+            sb.Append(c == '/' || c == '\\' || Array.IndexOf(invalid, c) >= 0 ? '_' : c);
+
+        var sanitized = sb.ToString();
+        return sanitized is "." or ".." ? "unknown" : sanitized;
+    }
+
+    /// <summary>
+    /// Like <see cref="TryResolveUnderRoot"/>, but also rejects a path that crosses a symbolic link
+    /// below the root. Backup/restore targets can be planted as links by another mod; a lexical
+    /// check alone would happily copy an original game file over the link's target outside the
+    /// game directory (or import an arbitrary file from outside the backup store).
+    /// The root itself is trusted (a Steam library may legitimately be a link).
+    /// </summary>
+    public static bool TryResolveUnderRootWithoutLinks(
+        string root, string relativePath, out string? resolved)
+    {
+        if (!TryResolveUnderRoot(root, relativePath, out resolved) || resolved == null)
+            return false;
+
+        var rootFull = GetRootFull(root);
+        var relative = Path.GetRelativePath(rootFull, resolved);
+        if (relative == ".")
+            return true;
+
+        var current = rootFull;
+        foreach (var segment in relative.Split(Path.DirectorySeparatorChar,
+                     Path.AltDirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            try
+            {
+                // LinkTarget also reports dangling links, which File.Exists/Directory.Exists do not.
+                if (new FileInfo(current).LinkTarget != null)
+                {
+                    resolved = null;
+                    return false;
+                }
+            }
+            catch
+            {
+                resolved = null;
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // TrimEnd would turn "C:\" into "C:" (a drive-relative path) and "/" into an empty

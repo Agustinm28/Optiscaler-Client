@@ -56,6 +56,30 @@ public class AntiCheatHelperTests : IDisposable
     }
 
     [Fact]
+    public void DeclaredInSteamScript_DetectsHiddenScript()
+    {
+        // Dot-prefixed on Unix and Hidden-attributed on Windows: both are skipped by
+        // EnumerationOptions' default AttributesToSkip, which used to bypass the gate.
+        File.WriteAllText(Path.Combine(_root, ".hidden_installscript.vdf"),
+            "\"Install Easy Anti-Cheat\"");
+
+        Assert.True(AntiCheatHelper.DeclaredInSteamScript(_root));
+        Assert.True(AntiCheatHelper.IsPresent(_root));
+    }
+
+    [Fact]
+    public void DeclaredInSteamScript_DetectsNestedUpperCaseVdf()
+    {
+        var nested = Path.Combine(_root, "bin", "win64");
+        Directory.CreateDirectory(nested);
+        File.WriteAllText(Path.Combine(nested, "INSTALL_SCRIPT.VDF"),
+            "\"Install BattlEye Anti-Cheat\"\n{\n}");
+
+        Assert.True(AntiCheatHelper.DeclaredInSteamScript(_root));
+        Assert.True(AntiCheatHelper.IsPresent(_root));
+    }
+
+    [Fact]
     public void IsPresent_FindsAntiCheatFilesInSubdirectories()
     {
         var nested = Path.Combine(_root, "EasyAntiCheat");
