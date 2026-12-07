@@ -74,4 +74,12 @@
     <None Include="../../config.json" Link="Config/config.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../assets/configs/*.json" Link="Config/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- xUnit parallelizes test collections by default, but some tests mutate the static
+       ComponentManagementService.CacheRootOverride global. That shared state races across
+       collections, so keep collections sequential until the override is replaced with
+       injected state. -->
+  <ItemGroup>
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

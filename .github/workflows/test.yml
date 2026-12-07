@@ -65,11 +65,12 @@ jobs:
         run: dotnet test tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=test-results.trx"
 
       - name: Upload test results
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.os }}
           path: tests/Optiscaler-Client.Tests/TestResults/
+          retention-days: 7
           if-no-files-found: ignore
 
       # Report only — no threshold gate. The runsettings excludes the test sources so the number
@@ -89,6 +90,7 @@ jobs:
         with:
           name: coverage
           path: tests/Optiscaler-Client.Tests/TestResults/**/coverage.cobertura.xml
+          retention-days: 7
           if-no-files-found: warn
 
   changelog:
@@ -101,19 +103,4 @@ jobs:
 
       - name: Verify changelog block for the current version
         shell: bash
-        run: |
-          VERSION="$(grep -oPm1 '(?<=<Version>)[^<]+' OptiscalerClient.csproj)"
-          MARKER="#### [$VERSION] ####"
-          if ! grep -qxF "$MARKER" CHANGELOG.md; then
-            echo "::error::Missing '$MARKER' in CHANGELOG.md for version $VERSION. Add it before opening the PR."
-            exit 1
-          fi
-          BLOCK="$(awk -v m="$MARKER" '$0 == m { found=1; next } found && /^#### \[/ { exit } found { print }' CHANGELOG.md)"
-          if ! grep -qE "^# What['’]s Changed\$" <<< "$BLOCK"; then
-            echo "::error::The CHANGELOG.md block for $VERSION must contain a '# What's Changed' line."
-            exit 1
-          fi
-          if ! grep -qxF '# Changelog' <<< "$BLOCK"; then
-            echo "::error::The CHANGELOG.md block for $VERSION must contain a '# Changelog' line."
-            exit 1
-          fi
+        run: bash scripts/check-changelog.sh

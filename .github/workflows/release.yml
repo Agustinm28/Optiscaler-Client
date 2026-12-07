@@ -10,7 +10,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: write
+  contents: read
 
 # A second push while a release is being assembled must not start an overlapping
 # run that races to create the same tag (false: wait instead of cancelling a publish).
@@ -58,25 +58,20 @@ jobs:
             echo "should_release=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Validate changelog block
+        if: steps.gate.outputs.should_release == 'true'
+        run: bash scripts/check-changelog.sh "${{ steps.gate.outputs.version }}"
+
       - name: Extract changelog block
         if: steps.gate.outputs.should_release == 'true'
         run: |
           VERSION="${{ steps.gate.outputs.version }}"
           MARKER="#### [$VERSION] ####"
-          if ! grep -qxF "$MARKER" CHANGELOG.md; then
-            echo "::error::Missing changelog for version $VERSION. Add a '$MARKER' block to CHANGELOG.md (with # What's Changed and # Changelog) before merging the version bump."
-            exit 1
-          fi
           awk -v m="$MARKER" '
             $0 == m { found=1; next }
             found && /^#### \[/ { exit }
             found { print }
           ' CHANGELOG.md > changelog_block.txt
-
-          if ! grep -qx '# Changelog' changelog_block.txt; then
-            echo "::error::The CHANGELOG.md block for $VERSION has no '# Changelog' line to insert the support block into."
-            exit 1
-          fi
 
           awk '
             $0 == "#### [SUPPORT] ####" { found=1; next }
@@ -154,10 +149,20 @@ jobs:
           chmod +x "dist/OptiscalerClient-$VERSION-x86_64.AppImage"
           rm -rf dist/win-x64 dist/linux-x64 dist/linux-arm64
 
+      - name: Generate checksums
+        run: |
+          ( cd dist && sha256sum * > ../SHA256SUMS )
+          cat SHA256SUMS
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checksums
+          path: SHA256SUMS
 
   nix-build:
     needs: prepare
@@ -219,6 +224,9 @@ jobs:
     needs: [prepare, build, nix-build, flatpak-build]
     if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    # Only this job pushes the tag and publishes the release; every other job stays read-only.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -234,6 +242,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: flatpak
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: checksums
           path: dist
 
       - name: Tag and publish release
