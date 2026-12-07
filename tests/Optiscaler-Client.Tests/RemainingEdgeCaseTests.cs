@@ -89,10 +89,14 @@ public sealed class RemainingEdgeCaseTests : IDisposable
 
         Assert.True(service.DetectCapabilities(game).HasStreamline);
 
-        var clock = DeterministicClock.Frozen();
-        // File.SetLastWriteTimeUtc(path, ...) treats the target as a file; on Windows opening a
-        // directory without FILE_FLAG_BACKUP_SEMANTICS fails with UnauthorizedAccessException.
-        Directory.SetLastWriteTimeUtc(gameDir, clock.Offset(TimeSpan.FromMinutes(1)));
+        // Bump a Steam script relative to the stamp that was actually cached. Re-stamping the
+        // directory itself is unreliable on Windows: the following file write restores its mtime
+        // to "now", which can be the same clock tick as the cached stamp and leave the cache hit.
+        // GetDirectoryLastWriteTimeUtc also folds in *.vdf mtimes, so this always invalidates.
+        var cachedStamp = Directory.GetLastWriteTimeUtc(gameDir);
+        var script = Path.Combine(gameDir, "install.vdf");
+        File.WriteAllText(script, "install script, no flags");
+        File.SetLastWriteTimeUtc(script, cachedStamp.AddMinutes(1));
         File.WriteAllText(Path.Combine(gameDir, "nvngx_dlssg.dll"), "native");
         Assert.True(service.DetectCapabilities(game).HasNativeDlssG);
     }
