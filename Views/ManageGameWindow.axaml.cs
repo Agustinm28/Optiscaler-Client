@@ -278,7 +278,7 @@ namespace OptiscalerClient.Views
         {
             try
             {
-                var installService = new GameInstallationService();
+                var installService = AppServices.Installations;
                 var gameDir = installService.DetermineInstallDirectory(_game);
                 var iniPath = string.IsNullOrWhiteSpace(gameDir) ? null : GameInstallationService.ResolveOptiScalerIniPath(gameDir);
 
@@ -321,7 +321,7 @@ namespace OptiscalerClient.Views
         {
             try
             {
-                var installService = new GameInstallationService();
+                var installService = AppServices.Installations;
                 var gameDir = installService.DetermineInstallDirectory(_game);
                 if (string.IsNullOrWhiteSpace(gameDir)) return null;
 
@@ -1441,7 +1441,7 @@ namespace OptiscalerClient.Views
                 _game.PendingDlssNrOnAmdVersion = null;
             }
 
-            var componentService = new ComponentManagementService();
+            var componentService = AppServices.Components;
 
             // Load profiles (purely local/disk — always fast)
             var profileService = new ProfileManagementService();
@@ -3125,7 +3125,7 @@ namespace OptiscalerClient.Views
                 // A game that has never had FG actually applied starts from the app-wide default set in
                 // Manage Default Versions (cloned, so this window stamping AppliedAtUtc on it later
                 // doesn't mutate the shared default object), falling back to the built-in Disabled/Auto.
-                var defaultFg = new ComponentManagementService().Config.DefaultFrameGenerationSettings;
+                var defaultFg = AppServices.Components.Config.DefaultFrameGenerationSettings;
                 _game.FrameGenerationSettings = defaultFg != null
                     ? new GameFrameGenerationSettings
                     {
@@ -3154,7 +3154,7 @@ namespace OptiscalerClient.Views
             // actually had a quality override written to its .ini.
             if (_game.UpscalingQualitySettings == null || _game.UpscalingQualitySettings.AppliedAtUtc == null || !_game.IsOptiscalerInstalled)
             {
-                var config = new ComponentManagementService().Config;
+                var config = AppServices.Components.Config;
                 _game.UpscalingQualitySettings = new GameUpscalingQualitySettings
                 {
                     Preset = config.DefaultUpscalingQualityPreset ?? UpscalingQualityPreset.GameControlled,
@@ -3300,7 +3300,7 @@ namespace OptiscalerClient.Views
             // actually had an output-upscaler override written to its .ini.
             if (_game.OutputUpscalerSettings == null || _game.OutputUpscalerSettings.AppliedAtUtc == null || !_game.IsOptiscalerInstalled)
             {
-                var backend = new ComponentManagementService().Config.DefaultOutputUpscalerBackend ?? OutputUpscalerBackend.Default;
+                var backend = AppServices.Components.Config.DefaultOutputUpscalerBackend ?? OutputUpscalerBackend.Default;
                 _game.OutputUpscalerSettings = new GameOutputUpscalerSettings { Backend = backend };
             }
             PopulateOutputUpscalerSelector(_game.OutputUpscalerSettings.Backend);
@@ -3366,7 +3366,7 @@ namespace OptiscalerClient.Views
         {
             try
             {
-                var componentService = new ComponentManagementService();
+                var componentService = AppServices.Components;
                 var gpu = GpuSelectionHelper.GetPreferredGpu(_gpuService, componentService.Config.DefaultGpuId);
                 var dialog = new FrameGenerationSettingsWindow(this, _game, gpu);
                 var settings = await dialog.ShowDialog<GameFrameGenerationSettings?>(this);
@@ -3899,7 +3899,7 @@ namespace OptiscalerClient.Views
             string appIdKey = !string.IsNullOrWhiteSpace(_game.AppId) ? _game.AppId : _game.Name;
             try
             {
-                var metadataService = new GameMetadataService();
+                var metadataService = new GameMetadataService(networkClientFactory: AppServices.NetworkClientFactory, diagnostics: AppServices.Diagnostics);
                 metadataService.DeleteSentinel(appIdKey);
                 metadataService.DeleteCoverCache(appIdKey);
                 if (!string.IsNullOrEmpty(_game.Name) && !string.Equals(_game.Name, appIdKey, StringComparison.OrdinalIgnoreCase))
@@ -3945,7 +3945,7 @@ namespace OptiscalerClient.Views
             _pendingCoverPath = null;
 
             string appIdKey = !string.IsNullOrWhiteSpace(_game.AppId) ? _game.AppId : _game.Name;
-            var metadataService = new GameMetadataService();
+            var metadataService = new GameMetadataService(networkClientFactory: AppServices.NetworkClientFactory, diagnostics: AppServices.Diagnostics);
             try
             {
                 metadataService.DeleteCoverCache(appIdKey);
@@ -4057,7 +4057,7 @@ namespace OptiscalerClient.Views
                 string appIdKey = !string.IsNullOrWhiteSpace(_game.AppId) ? _game.AppId : _game.Name;
                 try
                 {
-                    var metadataService = new GameMetadataService();
+                    var metadataService = new GameMetadataService(networkClientFactory: AppServices.NetworkClientFactory, diagnostics: AppServices.Diagnostics);
                     metadataService.DeleteSentinel(appIdKey);
                     metadataService.DeleteSentinel(newName);
                 }
@@ -4105,7 +4105,7 @@ namespace OptiscalerClient.Views
             try
             {
                 string? dirToOpen = null;
-                var installService = new GameInstallationService();
+                var installService = AppServices.Installations;
                 var determinedDir = installService.DetermineInstallDirectory(_game);
 
                 if (!string.IsNullOrEmpty(determinedDir) && Directory.Exists(determinedDir))
@@ -4145,7 +4145,7 @@ namespace OptiscalerClient.Views
         /// DetermineInstallDirectory — handles Unreal's Binaries/Win64 and Phoenix layouts, not just
         /// InstallPath's root) — kept in sync so "is the mod's exe staged here" checks (see
         /// IsDanielModStagedButIncomplete) look in the same place the wizard actually staged it.</summary>
-        private string? ResolveDanielModGameDir() => new GameInstallationService().DetermineInstallDirectory(_game);
+        private string? ResolveDanielModGameDir() => AppServices.Installations.DetermineInstallDirectory(_game);
 
         /// <summary>Downloads (if not already cached) and stages danielblnc's installer into the game
         /// folder, showing progress on the same bar used for OptiScaler downloads — done here, before
@@ -4819,7 +4819,7 @@ namespace OptiscalerClient.Views
                                   selectedNukemFGVersion != "__manage__";
 
             // Read selected Extras (FSR 4 Swap) version before any async work
-            var extrasComponentService = new ComponentManagementService();
+            var extrasComponentService = AppServices.Components;
             var selectedExtrasItem = cmbExtrasVersion?.SelectedItem as ComboBoxItem;
             var selectedExtrasVersion = selectedExtrasItem?.Tag?.ToString();
             bool injectExtras = !string.IsNullOrEmpty(selectedExtrasVersion) &&
@@ -4888,8 +4888,8 @@ namespace OptiscalerClient.Views
 
             try
             {
-                var componentService = new ComponentManagementService();
-                var installService = new GameInstallationService();
+                var componentService = AppServices.Components;
+                var installService = AppServices.Installations;
 
                 var selectedVersionItem = cmbOptiVersion?.SelectedItem as ComboBoxItem;
                 var optiscalerVersion = selectedVersionItem?.Tag?.ToString();
@@ -4940,7 +4940,7 @@ namespace OptiscalerClient.Views
                 // this check because there is no manifest to tell us the state is clean.
                 if (!_game.IsOptiscalerInstalled)
                 {
-                    var checkService = new GameInstallationService();
+                    var checkService = AppServices.Installations;
                     var checkDir = overrideGameDir ?? checkService.DetermineInstallDirectory(_game);
                     if (!string.IsNullOrEmpty(checkDir) && Directory.Exists(checkDir)
                         && GameInstallationService.HasCorruptArtifacts(checkDir))
@@ -5072,7 +5072,7 @@ namespace OptiscalerClient.Views
                 // FGInput=dlssg or FGOutput=dlssg (with or without DLSS Enabler as the NVNGX
                 // replacement). isNightlyChannel is kept separately below only for the
                 // Fakenvapi-bundling quirk of Nightly packages.
-                var fgConfigService = new FrameGenerationConfigurationService();
+                var fgConfigService = AppServices.FrameGeneration;
                 var installGpu = GpuSelectionHelper.GetPreferredGpu(_gpuService, componentService.Config.DefaultGpuId);
                 var isNightlyChannel = componentService.IsNightlyOptiScalerVersion(optiscalerVersion);
                 var installStreamline = _game.FrameGenerationSettings != null &&
@@ -5572,7 +5572,7 @@ namespace OptiscalerClient.Views
                     {
                         await Task.Run(() =>
                         {
-                            var installSvc = new GameInstallationService();
+                            var installSvc = AppServices.Installations;
                             var gameDir = resolvedGameDir ?? installSvc.DetermineInstallDirectory(_game) ?? _game.InstallPath;
                             
                             foreach (var file in filesToInject)
@@ -5642,7 +5642,7 @@ namespace OptiscalerClient.Views
 
                         await Task.Run(() =>
                         {
-                            var installSvc = new GameInstallationService();
+                            var installSvc = AppServices.Installations;
                             var gameDir = overrideGameDir ?? resolvedGameDir ?? installSvc.DetermineInstallDirectory(_game) ?? _game.InstallPath;
 
                             installSvc.InstallAsiPlugin(gameDir, optiPatcherAsiPath);
@@ -5702,7 +5702,7 @@ namespace OptiscalerClient.Views
 
                         await Task.Run(() =>
                         {
-                            var installSvc = new GameInstallationService();
+                            var installSvc = AppServices.Installations;
                             var gameDir = overrideGameDir ?? resolvedGameDir ?? installSvc.DetermineInstallDirectory(_game) ?? _game.InstallPath;
                             installSvc.InstallAsiPlugin(gameDir, xeFGUnlockAsiPath);
                         });
@@ -5732,7 +5732,7 @@ namespace OptiscalerClient.Views
                 // "Mod + OptiScaler": AMD-NR-bridge goes last, over every OptiScaler.ini layer above.
                 // If it can't be applied, a fresh mod install is rolled back like any other failure of
                 // this half (OptiScaler itself stays installed).
-                var bridgeGameDir = overrideGameDir ?? resolvedGameDir ?? new GameInstallationService().DetermineInstallDirectory(_game) ?? _game.InstallPath;
+                var bridgeGameDir = overrideGameDir ?? resolvedGameDir ?? AppServices.Installations.DetermineInstallDirectory(_game) ?? _game.InstallPath;
                 if (!await ApplyAmdNrBridgeAfterIniWriteAsync(bridgeGameDir))
                     await RollbackFreshDanielModIfNeeded();
 
@@ -5754,7 +5754,7 @@ namespace OptiscalerClient.Views
                 _ = ShowToastAsync(string.Format(successFormat, installedComponents));
 
                 await ConfirmDialog.VerifyIniAfterInstallAsync(this,
-                    overrideGameDir ?? resolvedGameDir ?? new GameInstallationService().DetermineInstallDirectory(_game) ?? _game.InstallPath);
+                    overrideGameDir ?? resolvedGameDir ?? AppServices.Installations.DetermineInstallDirectory(_game) ?? _game.InstallPath);
 
                 // Linux with the NR mod installed: OptiScaler now runs alongside it, so the game's
                 // Steam launch options get the swapchain-queue variable and a native override for
@@ -6276,7 +6276,7 @@ namespace OptiscalerClient.Views
         private bool IsSetupNrGpuAllowed()
         {
             if (_gpuService == null) return true;
-            var gpu = GpuSelectionHelper.GetPreferredGpu(_gpuService, new ComponentManagementService().Config.DefaultGpuId);
+            var gpu = GpuSelectionHelper.GetPreferredGpu(_gpuService, AppServices.Components.Config.DefaultGpuId);
             return gpu == null || GpuSelectionHelper.IsRdna3OrRdna4(gpu);
         }
 
@@ -6513,7 +6513,7 @@ namespace OptiscalerClient.Views
 
             try
             {
-                var installService = new GameInstallationService();
+                var installService = AppServices.Installations;
                 installService.ForceFolderCleanup(_game, selectedSensitive);
 
                 NeedsScan = true;
@@ -6581,7 +6581,7 @@ namespace OptiscalerClient.Views
         {
             try
             {
-                var dialog = new ManageDefaultVersionsWindow(this, new ComponentManagementService());
+                var dialog = new ManageDefaultVersionsWindow(this, AppServices.Components);
                 await dialog.ShowDialog<bool?>(this);
             }
             catch (Exception ex) { DebugWindow.Log($"[ManageGame] FSR 4 Swap Options dialog failed: {ex.Message}"); }
@@ -6631,8 +6631,8 @@ namespace OptiscalerClient.Views
 
             try
             {
-                var componentService = new ComponentManagementService();
-                var installService = new GameInstallationService();
+                var componentService = AppServices.Components;
+                var installService = AppServices.Installations;
 
                 // Reused as-is by the "daniel-only" call site (see ExecuteInstallAsync) so the swap
                 // always lands in the exact folder the mod itself was just installed into, instead of
@@ -6933,7 +6933,7 @@ namespace OptiscalerClient.Views
                 // Capture before UninstallOptiScaler runs — it resets both flags on _game.
                 bool isRestoreDllOnly = !_game.IsOptiscalerInstalled && _game.IsFsr4DllSwapped;
 
-                var installService = new GameInstallationService();
+                var installService = AppServices.Installations;
                 var result = installService.UninstallOptiScaler(_game);
 
                 NeedsScan = true;
@@ -7320,7 +7320,7 @@ namespace OptiscalerClient.Views
         {
             var game = _game;
             var runtime = await Task.Run(() =>
-                GameAnalyzerService.ReadFsrRuntimeVersion(new GameInstallationService().DetermineInstallDirectory(game) ?? game.InstallPath));
+                GameAnalyzerService.ReadFsrRuntimeVersion(AppServices.Installations.DetermineInstallDirectory(game) ?? game.InstallPath));
             if (string.IsNullOrEmpty(runtime)) return;
 
             var text = string.Format(GetResourceString("TxtFsrRuntimeLabel", "AMD FSR in use (OptiScaler log): {0}"), runtime);
@@ -7578,7 +7578,7 @@ namespace OptiscalerClient.Views
             bool helixSelected = !string.IsNullOrEmpty(helixTag) && !helixTag.Equals("none", StringComparison.OrdinalIgnoreCase);
             // The NR mod is a third thing to install (Experimental Features only): on Linux, with
             // OptiScaler at "None" it goes in on its own, with or without an FSR 4 Swap.
-            bool modSelected = new ComponentManagementService().Config.ShowExperimentalFeatures &&
+            bool modSelected = AppServices.Components.Config.ShowExperimentalFeatures &&
                 !OperatingSystem.IsWindows() && !string.IsNullOrEmpty(_game.PendingDlssNrOnAmdMode);
             // DLSS FG for RTX 20/30 (Experimental, Windows) is the same kind of third thing: with
             // OptiScaler and FSR 4 Swap at "None" it goes in on its own.
@@ -7732,8 +7732,8 @@ namespace OptiscalerClient.Views
             var frameGenOutput = _game.FrameGenerationSettings?.Output.ToString();
             var frameGenMfgMode = _game.FrameGenerationSettings?.MultiFrameMode.ToString();
 
-            var componentService = new ComponentManagementService();
-            var fgConfigService = new FrameGenerationConfigurationService();
+            var componentService = AppServices.Components;
+            var fgConfigService = AppServices.FrameGeneration;
             var gpu = GpuSelectionHelper.GetPreferredGpu(_gpuService, componentService.Config.DefaultGpuId);
             bool installStreamline = _game.FrameGenerationSettings != null &&
                 _game.FrameGenerationSettings.Route != FrameGenerationRoute.Disabled &&
@@ -7790,7 +7790,7 @@ namespace OptiscalerClient.Views
 
             if (!anythingChanged) return false;
 
-            return new GameInstallationService().CanApplyConfigOnly(_game);
+            return AppServices.Installations.CanApplyConfigOnly(_game);
         }
 
         private void PopulateInstallActionCombos()
@@ -7917,8 +7917,8 @@ namespace OptiscalerClient.Views
 
             try
             {
-                var installService = new GameInstallationService();
-                var componentService = new ComponentManagementService();
+                var installService = AppServices.Installations;
+                var componentService = AppServices.Components;
                 var gpu = GpuSelectionHelper.GetPreferredGpu(_gpuService, componentService.Config.DefaultGpuId);
 
                 var cmbProfile = this.FindControl<ComboBox>("CmbProfile");
@@ -7953,7 +7953,7 @@ namespace OptiscalerClient.Views
 
         private void ConfigureAdditionalComponents()
         {
-            var componentService = new ComponentManagementService();
+            var componentService = AppServices.Components;
             GpuInfo? gpu = null;
             if (_gpuService != null)
             {
@@ -8086,7 +8086,7 @@ namespace OptiscalerClient.Views
                         }
                     }
 
-                    var cs = new ComponentManagementService();
+                    var cs = AppServices.Components;
                     cs.Config.DefaultHelixSRVersion = tag;
                     cs.SaveConfiguration();
                 }
@@ -8187,7 +8187,7 @@ namespace OptiscalerClient.Views
                     if (prgDownload != null) { prgDownload.IsIndeterminate = true; }
                     if (txtProgressState != null) txtProgressState.Text = string.Format(GetResourceString("TxtDownloadingHelixSRFormat", "Downloading HelixSR {0}..."), helixTag);
                 });
-                var compSvc2 = new ComponentManagementService();
+                var compSvc2 = AppServices.Components;
                 var helixCache = await compSvc2.DownloadHelixSRAsync(helixTag);
 
                 // HelixSR's ZIP has no DLSS network (its own setup builds it from NVIDIA's DLL), so
@@ -8213,7 +8213,7 @@ namespace OptiscalerClient.Views
                     if (txtProgressState != null) txtProgressState.Text = string.Format(GetResourceString("TxtInstallingHelixSRFormat", "Installing HelixSR {0}..."), helixTag);
                 });
                 await Task.Run(() => {
-                    var inst = new GameInstallationService();
+                    var inst = AppServices.Installations;
                     inst.InstallHelixSR(_game, helixCache, injectionMethod, helixTag, overrideGameDir);
                 });
                 Dispatcher.UIThread.Post(() => {
@@ -8230,7 +8230,7 @@ namespace OptiscalerClient.Views
                 LoadComponents();
                 _ = ShowToastAsync(string.Format(GetResourceString("TxtInstallSuccessFormat", "{0} installed successfully!"), "HelixSR " + helixTag));
                 await ConfirmDialog.VerifyIniAfterInstallAsync(this,
-                    new GameInstallationService().DetermineInstallDirectory(_game) ?? _game.InstallPath);
+                    AppServices.Installations.DetermineInstallDirectory(_game) ?? _game.InstallPath);
                 await new ConfirmDialog(this, "HelixSR", string.Format(GetResourceString("TxtInstallSuccessFormat", "{0} installed successfully!"), "HelixSR " + helixTag)).ShowDialog<object>(this);
             }
             catch (Exception hexEx)
