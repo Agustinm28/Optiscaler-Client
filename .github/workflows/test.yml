@@ -33,6 +33,11 @@ jobs:
       - name: Restore
         run: dotnet restore tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj
 
+      # The test project links BCL-only helpers instead of referencing the app, so without this
+      # step a compile error in App.axaml.cs / Views / Services would pass CI unnoticed.
+      - name: Build application
+        run: dotnet build OptiscalerClient.csproj -c Release
+
       - name: Test
         run: dotnet test tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=test-results.trx"
 
