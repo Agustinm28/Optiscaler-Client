@@ -21,5 +21,6 @@
     <Compile Include="../../Helpers/SafePath.cs" Link="Helpers/SafePath.cs" />
     <Compile Include="../../Helpers/AppVersionLabel.cs" Link="Helpers/AppVersionLabel.cs" />
     <Compile Include="../../Helpers/VersionComparer.cs" Link="Helpers/VersionComparer.cs" />
+    <Compile Include="../../Helpers/GameNameMatcher.cs" Link="Helpers/GameNameMatcher.cs" />
   </ItemGroup>
 </Project>
