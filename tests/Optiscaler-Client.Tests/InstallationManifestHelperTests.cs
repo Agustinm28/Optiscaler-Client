@@ -148,4 +148,31 @@ public class InstallationManifestHelperTests
     public void FindCacheFile_NoMatchReturnsNull()
         => Assert.Null(InstallationManifestHelper.FindCacheFile(
             new[] { "Cache/OptiScaler/OptiScaler.dll" }, "dxgi.dll"));
+
+    [Fact]
+    public void ShouldRemovePluginsDirectory_EmptyOrOnlyOurAsiFilesIsSafe()
+    {
+        string[] ours = ["OptiPatcher.asi", "XeFGUnlock.asi", "amd_nr_bridge.asi"];
+
+        Assert.True(InstallationManifestHelper.ShouldRemovePluginsDirectory([], ours));
+        Assert.True(InstallationManifestHelper.ShouldRemovePluginsDirectory(
+            ["plugins/OPTIPATCHER.asi", "plugins/xefgunlock.asi"], ours));
+    }
+
+    [Fact]
+    public void ShouldRemovePluginsDirectory_ForeignFilesAndSubdirectoriesKeepTheFolder()
+    {
+        string[] ours = ["OptiPatcher.asi"];
+
+        Assert.False(InstallationManifestHelper.ShouldRemovePluginsDirectory(
+            ["plugins/OptiPatcher.asi", "plugins/cyber_engine_tweaks.asi"], ours));
+        Assert.False(InstallationManifestHelper.ShouldRemovePluginsDirectory(
+            ["plugins/OptiPatcher.asi", "plugins/another_mod"], ours));
+        Assert.False(InstallationManifestHelper.ShouldRemovePluginsDirectory(
+            ["plugins/unknown.asi"], ours));
+    }
+
+    [Fact]
+    public void ShouldRemovePluginsDirectory_NoKnownNamesMeansOnlyEmptyFolderIsRemoved()
+        => Assert.False(InstallationManifestHelper.ShouldRemovePluginsDirectory(["plugins/OptiPatcher.asi"]));
 }

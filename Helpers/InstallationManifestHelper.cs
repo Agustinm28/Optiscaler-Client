@@ -46,6 +46,29 @@ namespace OptiscalerClient.Helpers
             cacheFiles.FirstOrDefault(f =>
                 Path.GetFileName(f).Equals(fileName, StringComparison.OrdinalIgnoreCase));
 
+        /// <summary>
+        /// Decides whether a shared <c>plugins</c> folder may be deleted: only when everything left in
+        /// it is ours (the .asi plugins this client installs). Anything else - a foreign mod, a
+        /// subdirectory, or a symlink - keeps the folder. Kept here because getting it wrong costs
+        /// users other mods (e.g. Cyberpunk's Cyber Engine Tweaks).
+        /// </summary>
+        public static bool ShouldRemovePluginsDirectory(
+            IEnumerable<string> remainingEntries,
+            IEnumerable<string>? knownPluginFileNames = null)
+        {
+            var ours = new HashSet<string>(knownPluginFileNames ?? [], StringComparer.OrdinalIgnoreCase);
+
+            foreach (var entry in remainingEntries)
+            {
+                var name = Path.GetFileName(entry.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrEmpty(name) || !ours.Contains(name))
+                    return false;
+            }
+
+            // An empty folder is safe to remove as well.
+            return true;
+        }
+
         /// <summary>Builds a case-insensitive lookup of the pre-install key-file snapshots. Blank
         /// relative paths are ignored; a later snapshot for the same path replaces an earlier one.</summary>
         public static Dictionary<string, KeyFileSnapshot> BuildPreInstallStateMap(InstallationManifest? manifest)

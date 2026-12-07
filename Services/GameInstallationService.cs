@@ -62,6 +62,15 @@ namespace OptiscalerClient.Services
             Path.Combine("plugins", AmdNrBridgeService.BridgeAsiFileName)
         };
 
+        // Derived from the artifact list so adding a new .asi plugin keeps the plugins-folder
+        // cleanup decision (InstallationManifestHelper) in sync.
+        private static readonly string[] KnownPluginAsiFileNames = KnownOptiscalerArtifacts
+            .Where(a => string.Equals(Path.GetDirectoryName(a), "plugins", StringComparison.OrdinalIgnoreCase))
+            .Select(Path.GetFileName)
+            .Where(name => name != null)
+            .Select(name => name!)
+            .ToArray();
+
         private static readonly string[] KnownOptiscalerDirectories =
         {
             "D3D12_Optiscaler",
@@ -2188,7 +2197,8 @@ namespace OptiscalerClient.Services
             {
                 try
                 {
-                    if (IsLink(pluginsDir) || Directory.EnumerateFileSystemEntries(pluginsDir).Any())
+                    if (IsLink(pluginsDir) || !InstallationManifestHelper.ShouldRemovePluginsDirectory(
+                            Directory.EnumerateFileSystemEntries(pluginsDir), KnownPluginAsiFileNames))
                         continue;
                     rollbackJournal?.CaptureDirectoryChain(pluginsDir);
                     Directory.Delete(pluginsDir, recursive: false);

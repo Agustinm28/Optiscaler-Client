@@ -28,6 +28,9 @@
     <Compile Include="../../Helpers/InstallationManifestHelper.cs" Link="Helpers/InstallationManifestHelper.cs" />
     <Compile Include="../../Helpers/GameDirectorySlugHelper.cs" Link="Helpers/GameDirectorySlugHelper.cs" />
     <Compile Include="../../Helpers/HttpRetryHelper.cs" Link="Helpers/HttpRetryHelper.cs" />
+    <Compile Include="../../Helpers/Eglv2ManifestHelper.cs" Link="Helpers/Eglv2ManifestHelper.cs" />
+    <Compile Include="../../Helpers/HeroicLibraryHelper.cs" Link="Helpers/HeroicLibraryHelper.cs" />
+    <Compile Include="../../Helpers/Fsr4VariantHelper.cs" Link="Helpers/Fsr4VariantHelper.cs" />
     <Compile Include="../../Services/GitHubRateLimitException.cs" Link="Services/GitHubRateLimitException.cs" />
     <Compile Include="../../Services/ExclusionService.cs" Link="Services/ExclusionService.cs" />
     <Compile Include="../../Services/FrameGenerationConfigurationService.cs" Link="Services/FrameGenerationConfigurationService.cs" />
@@ -38,6 +41,7 @@
     <Compile Include="../../Models/ScanExclusion.cs" Link="Models/ScanExclusion.cs" />
     <Compile Include="../../Models/OptiScalerProfile.cs" Link="Models/OptiScalerProfile.cs" />
     <Compile Include="../../Models/AmdNrBridgeIniChange.cs" Link="Models/AmdNrBridgeIniChange.cs" />
+    <Compile Include="../../Models/AppConfiguration.cs" Link="Models/AppConfiguration.cs" />
     <Compile Include="../../Models/InstallationManifest.cs" Link="Models/InstallationManifest.cs" />
     <Compile Include="../../Models/UpscalingQuality.cs" Link="Models/UpscalingQuality.cs" />
     <Compile Include="../../Models/OutputUpscaler.cs" Link="Models/OutputUpscaler.cs" />
@@ -46,5 +50,11 @@
   <!-- Copy the translations next to the test assembly so key parity can be verified on any OS. -->
   <ItemGroup>
     <None Include="../../Languages/Strings.*.axaml" Link="Languages/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Bundled config/schema files are part of the shipped contract; validate them on every PR. -->
+  <ItemGroup>
+    <None Include="../../config.json" Link="Config/config.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../assets/configs/*.json" Link="Config/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

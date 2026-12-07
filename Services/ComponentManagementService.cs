@@ -121,12 +121,12 @@ namespace OptiscalerClient.Services
         /// Sentinel stored in DefaultExtrasVersion/DefaultFakenvapiVersion/DefaultNukemFGVersion to mean
         /// "always resolve to whatever is currently the latest available", set from Manage Default Versions.
         /// </summary>
-        public const string LatestAvailableTag = "__latest__";
+        public const string LatestAvailableTag = Fsr4VariantHelper.LatestAvailableTag;
         /// <summary>
         /// From 4.1.2 on, AMD's signed SDK upscaler also carries the official INT8 model for RX 6000
         /// and RX 7000. Each such FP8 mirror release is listed a second time as an INT8 swap.
         /// </summary>
-        private const string SdkInt8Suffix = "_SDK_INT8";
+        private const string SdkInt8Suffix = Fsr4VariantHelper.SdkInt8Suffix;
         private static readonly Version FirstSdkInt8Upscaler = new(4, 1, 2);
 
         /// <summary>
@@ -200,33 +200,26 @@ namespace OptiscalerClient.Services
             return Fsr4Int8DllHelper.FormatDisplayLabel(GetExtrasSourceTag(version), siblings);
         }
 
-        public static bool IsSdkInt8Extras(string version) =>
-            version.EndsWith(SdkInt8Suffix, StringComparison.OrdinalIgnoreCase);
+        public static bool IsSdkInt8Extras(string version) => Fsr4VariantHelper.IsSdkInt8Extras(version);
 
-        private static string GetExtrasSourceTag(string version) =>
-            IsSdkInt8Extras(version) ? version[..^SdkInt8Suffix.Length] : version;
+        private static string GetExtrasSourceTag(string version) => Fsr4VariantHelper.GetExtrasSourceTag(version);
 
         /// <summary>Leaked INT8 packages need the amdxc64 companion and forcing keys; SDK INT8 builds do not.</summary>
         public bool UsesLegacyFsr4Int8Fallback(string version) =>
-            GetExtrasDllVariant(version) == Fsr4DllVariant.Int8 && !IsSdkInt8Extras(version);
+            Fsr4VariantHelper.UsesLegacyFsr4Int8Fallback(version, GetExtrasDllVariant(version));
 
         /// <summary>"Latest" resolves within the variant tab it was saved from.</summary>
         public Fsr4DllVariant GetDefaultExtrasVariant(string version) =>
-            version == LatestAvailableTag
-                ? _config.DefaultExtrasVariant ?? Fsr4DllVariant.Int8
-                : GetExtrasDllVariant(version);
+            Fsr4VariantHelper.GetDefaultExtrasVariant(version, _config.DefaultExtrasVariant, GetExtrasDllVariant);
 
         /// <summary>Newest version in the list, skipping SDK INT8 builds the GPU cannot run.</summary>
         public static string? GetLatestExtrasVersion(System.Collections.Generic.IEnumerable<string> versions, GpuInfo? gpu) =>
-            versions.FirstOrDefault(v => !IsSdkInt8Extras(v) || GpuSelectionHelper.SupportsFsr4SdkInt8(gpu));
+            Fsr4VariantHelper.GetLatestExtrasVersion(versions, gpu);
 
         /// <summary>Automatic pick: the newest usable build, or the tested INT8 build on RDNA2
         /// cards without SDK INT8 support.</summary>
-        public string? GetAutomaticExtrasVersion(System.Collections.Generic.IEnumerable<string> versions, GpuInfo? gpu, bool isRdna2)
-        {
-            var latest = GetLatestExtrasVersion(versions, gpu);
-            return isRdna2 && (latest == null || !IsSdkInt8Extras(latest)) ? GetRdna2PreferredExtrasVersion() : latest;
-        }
+        public string? GetAutomaticExtrasVersion(System.Collections.Generic.IEnumerable<string> versions, GpuInfo? gpu, bool isRdna2) =>
+            Fsr4VariantHelper.GetAutomaticExtrasVersion(versions, gpu, isRdna2, GetRdna2PreferredExtrasVersion());
 
         public System.Collections.Generic.List<string> ExtrasDownloadedVersions
             => GetDownloadedExtrasVersions();
@@ -1262,15 +1255,8 @@ namespace OptiscalerClient.Services
              (!string.IsNullOrEmpty(_config.OptiScalerExtrasFp8.RepoName) &&
               !_extrasCache.Releases.Any(r => r.Variant == Fsr4DllVariant.Fp8)));
 
-        private static Fsr4DllVariant InferFsr4DllVariant(string? source)
-        {
-            if (!string.IsNullOrWhiteSpace(source) &&
-                source.Contains("fp8", StringComparison.OrdinalIgnoreCase))
-                return Fsr4DllVariant.Fp8;
-
-            // Official Extras releases and all historical custom packages were INT8.
-            return Fsr4DllVariant.Int8;
-        }
+        private static Fsr4DllVariant InferFsr4DllVariant(string? source) =>
+            Fsr4VariantHelper.InferFsr4DllVariant(source);
 
         /// <summary>
         /// Returns the cache directory for a specific Extras (FSR 4 Swap) DLL version.

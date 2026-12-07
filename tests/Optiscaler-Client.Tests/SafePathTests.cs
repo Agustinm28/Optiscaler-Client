@@ -51,6 +51,25 @@ public class SafePathTests
     }
 
     [Fact]
+    public void ResolveUnderRoot_AcceptsRootWithTrailingSeparator()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "optic-trailing-separator");
+        var result = SafePath.ResolveUnderRoot(root + Path.DirectorySeparatorChar, "sub/a.dll");
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(root, "sub", "a.dll")), result);
+    }
+
+    [Fact]
+    public void IsUnderRoot_RejectsSiblingDirectoryWithSharedPrefix()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "optic-games");
+        var sibling = root + "-evil" + Path.DirectorySeparatorChar + "game.exe";
+
+        Assert.False(SafePath.IsUnderRoot(root, sibling));
+        Assert.True(SafePath.IsUnderRoot(root, Path.Combine(root, "game.exe")));
+    }
+
+    [Fact]
     public void IsUnderRoot_UsesPlatformPathRules()
     {
         var root = Path.Combine(Path.GetTempPath(), "optiscaler-test-root");

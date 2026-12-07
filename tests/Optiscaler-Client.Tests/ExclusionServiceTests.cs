@@ -85,6 +85,31 @@ public class ExclusionServiceTests : IDisposable
     }
 
     [Fact]
+    public void NonArrayOrNullScanExclusions_FallBackToDefaults()
+    {
+        Assert.Equal(5, Load("""{"ScanExclusions":null}""").Exclusions.Count);
+        Assert.Equal(5, Load("""{"ScanExclusions":{"Name":"Wallpaper Engine"}}""").Exclusions.Count);
+    }
+
+    [Fact]
+    public void RulesWithMissingFields_AreSafeAndUseOnlyThePresentField()
+    {
+        var service = Load("""
+            {"ScanExclusions":[
+              {"Name":"OnlyName"},
+              {"PathSegment":"only_path"},
+              {}
+            ]}
+            """);
+
+        Assert.Equal(3, service.Exclusions.Count);
+        Assert.True(service.IsExcluded(Game("onlyname", "/games/unrelated")));
+        Assert.False(service.IsExcluded(Game("Other", "/games/unrelated")));
+        Assert.True(service.IsExcluded(Game("Other", "/games/only_path/bin")));
+        Assert.False(service.IsExcluded(Game("Other", "/games/unrelated")));
+    }
+
+    [Fact]
     public void EmptyRules_DoNotExcludeAnything()
     {
         var service = Load("""
