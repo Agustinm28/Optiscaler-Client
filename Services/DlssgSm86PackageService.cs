@@ -26,7 +26,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
@@ -52,6 +51,13 @@ namespace OptiscalerClient.Services
     /// </summary>
     public sealed class DlssgSm86PackageService
     {
+        private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
+        public DlssgSm86PackageService(IDiagnosticSink? diagnostics = null)
+        {
+            _diagnostics = diagnostics ?? AppServices.Diagnostics;
+        }
+
         public const string ManifestFileName = "dlssg_sm86_manifest.json";
 
         // One download at a time across every window: two Manage windows asking for the same
@@ -85,7 +91,7 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[DlssgSm86] Could not load pinned manifest: {ex.Message}");
+                AppServices.Diagnostics.Log($"[DlssgSm86] Could not load pinned manifest: {ex.Message}");
                 return null;
             }
         }
@@ -133,13 +139,13 @@ namespace OptiscalerClient.Services
                         }
                         catch (DlssgSm86VerificationException ex)
                         {
-                            DebugWindow.Log($"[DlssgSm86] Cached file failed verification, downloading again: {ex.Message}");
+                            _diagnostics.Log($"[DlssgSm86] Cached file failed verification, downloading again: {ex.Message}");
                         }
                     }
 
                     var partPath = path + ".part";
                     var url = $"https://raw.githubusercontent.com/{manifest.Repo}/{manifest.Commit}/{file.Path}";
-                    DebugWindow.Log($"[DlssgSm86] Downloading {url}");
+                    _diagnostics.Log($"[DlssgSm86] Downloading {url}");
                     var baseBytes = doneBytes;
                     var fileProgress = progress == null ? null : new Progress<double>(p =>
                         progress.Report((baseBytes + file.Size * Math.Clamp(p, 0, 100) / 100.0) * 100.0 / totalBytes));
@@ -258,7 +264,7 @@ namespace OptiscalerClient.Services
         {
             var dir = GetBuildCacheDir(modVersion, buildId);
             try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
-            catch (Exception ex) { DebugWindow.Log($"[DlssgSm86] Could not delete cache '{dir}': {ex.Message}"); }
+            catch (Exception ex) { _diagnostics.Log($"[DlssgSm86] Could not delete cache '{dir}': {ex.Message}"); }
 
             var versionDir = Path.GetDirectoryName(dir);
             try
@@ -272,7 +278,7 @@ namespace OptiscalerClient.Services
         private static void TryDelete(string path)
         {
             try { if (File.Exists(path)) File.Delete(path); }
-            catch (Exception ex) { DebugWindow.Log($"[DlssgSm86] Could not delete '{path}': {ex.Message}"); }
+            catch (Exception ex) { AppServices.Diagnostics.Log($"[DlssgSm86] Could not delete '{path}': {ex.Message}"); }
         }
     }
 }

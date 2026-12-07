@@ -19,7 +19,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -33,6 +32,8 @@ public interface IInstallationPlanBuilder
 
 public sealed class InstallationPlanBuilder : IInstallationPlanBuilder
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
     private readonly IBackupRestoreCoordinator _backups;
     private readonly IGameLayoutResolver _layout;
     private readonly IInstallationIniEditor _ini;
@@ -44,20 +45,22 @@ public sealed class InstallationPlanBuilder : IInstallationPlanBuilder
         IGameLayoutResolver? layout = null,
         IInstallationIniEditor? ini = null,
         IResidualArtifactCleaner? cleaner = null,
-        Func<string, ITransactionJournal>? journalFactory = null)
+        Func<string, ITransactionJournal>? journalFactory = null,
+        IDiagnosticSink? diagnostics = null)
     {
-        _backups = backups ?? new BackupRestoreCoordinator();
-        _layout = layout ?? new GameLayoutResolver();
-        _ini = ini ?? new InstallationIniEditor();
-        _cleaner = cleaner ?? new ResidualArtifactCleaner(_backups, _layout);
-        _journalFactory = journalFactory ?? (dir => new TransactionJournal(dir));
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
+        _backups = backups ?? new BackupRestoreCoordinator(diagnostics: _diagnostics);
+        _layout = layout ?? new GameLayoutResolver(_diagnostics);
+        _ini = ini ?? new InstallationIniEditor(diagnostics: _diagnostics);
+        _cleaner = cleaner ?? new ResidualArtifactCleaner(_backups, _layout, _diagnostics);
+        _journalFactory = journalFactory ?? (dir => new TransactionJournal(dir, _diagnostics));
     }
 
     public InstallationContext Build(InstallationPlan plan)
     {
-        DebugWindow.Log($"[Install] Starting OptiScaler installation for game: {plan.Game.Name}");
-        DebugWindow.Log($"[Install] Version: {plan.OptiscalerVersion}, Injection: {plan.InjectionDllName}");
-        DebugWindow.Log($"[Install] Cache path: {plan.CachePath}");
+        _diagnostics.Log($"[Install] Starting OptiScaler installation for game: {plan.Game.Name}");
+        _diagnostics.Log($"[Install] Version: {plan.OptiscalerVersion}, Injection: {plan.InjectionDllName}");
+        _diagnostics.Log($"[Install] Cache path: {plan.CachePath}");
 
         if (!Directory.Exists(plan.CachePath))
             throw new DirectoryNotFoundException("Updates cache directory not found. Please download OptiScaler first.");
@@ -66,21 +69,21 @@ public sealed class InstallationPlanBuilder : IInstallationPlanBuilder
         if (cacheFiles.Length == 0)
             throw new Exception("Cache directory is empty. Download update again.");
 
-        DebugWindow.Log($"[Install] Cache contains {cacheFiles.Length} files");
+        _diagnostics.Log($"[Install] Cache contains {cacheFiles.Length} files");
 
         // Determine game directory intelligently (base exe, Phoenix override, or user modal).
         string? gameDir;
         if (plan.OverrideGameDir != null)
         {
             gameDir = plan.OverrideGameDir;
-            DebugWindow.Log($"[Install] Using override game directory: {gameDir}");
+            _diagnostics.Log($"[Install] Using override game directory: {gameDir}");
         }
         else
         {
             gameDir = _layout.DetermineInstallDirectory(plan.Game);
             if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
                 throw new Exception("Could not automatically detect the game directory. Please use Manual Install.");
-            DebugWindow.Log($"[Install] Detected game directory: {gameDir}");
+            _diagnostics.Log($"[Install] Detected game directory: {gameDir}");
         }
 
         if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
@@ -99,7 +102,7 @@ public sealed class InstallationPlanBuilder : IInstallationPlanBuilder
         plan.ShouldInstallFakenvapi = plan.InstallFakenvapi &&
             (!plan.EnsureFakenvapiIfMissing || !File.Exists(Path.Combine(gameDir, "fakenvapi.dll")));
 
-        DebugWindow.Log($"[Install] External backup store: {_backups.GetBackupRoot(storeKey)}");
+        _diagnostics.Log($"[Install] External backup store: {_backups.GetBackupRoot(storeKey)}");
 
         // Capture the prior manifest BEFORE overwriting it: during an update, SaveManifest would
         // otherwise replace the committed record and Backups would overwrite the game's originals
@@ -125,17 +128,17 @@ public sealed class InstallationPlanBuilder : IInstallationPlanBuilder
             {
                 try
                 {
-                    var profileService = new ProfileManagementService();
+                    var profileService = AppServices.Profiles;
                     var autoProfile = profileService.CreateProfileFromIni(existingIniPath, "__AutoPreservedOnUpdate");
                     if (autoProfile.IniSettings.Count > 0)
                     {
                         effectiveProfile = autoProfile;
-                        DebugWindow.Log($"[Install] Auto-captured {autoProfile.IniSettings.Sum(s => s.Value.Count)} existing OptiScaler.ini setting(s) to preserve across update");
+                        _diagnostics.Log($"[Install] Auto-captured {autoProfile.IniSettings.Sum(s => s.Value.Count)} existing OptiScaler.ini setting(s) to preserve across update");
                     }
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Install] Could not auto-capture existing OptiScaler.ini before update: {ex.Message}");
+                    _diagnostics.Log($"[Install] Could not auto-capture existing OptiScaler.ini before update: {ex.Message}");
                 }
             }
         }

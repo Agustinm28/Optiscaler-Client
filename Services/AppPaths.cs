@@ -14,9 +14,33 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+using System;
 using System.IO;
 
 namespace OptiscalerClient.Services;
+
+/// <summary>
+/// Minimal delegate seam for the two services whose source files are linked verbatim into the
+/// BCL-only unit-test assembly (BackupStoreService and SteamLaunchOptionsService). Those files
+/// cannot reference the app's IDiagnosticSink type, but they must not reference a UI window either.
+/// AppServices wires these delegates to the shared IDiagnosticSink at startup; in the test assembly
+/// they stay no-ops, exactly like NullDiagnosticSink.
+/// </summary>
+public static class ServiceLog
+{
+    private static Action<string>? _log;
+    private static Action<Func<string>>? _logLazy;
+
+    internal static void Use(Action<string> log, Action<Func<string>> logLazy)
+    {
+        _log = log;
+        _logLazy = logLazy;
+    }
+
+    public static void Log(string message) => _log?.Invoke(message);
+
+    public static void Log(Func<string> messageFactory) => _logLazy?.Invoke(messageFactory);
+}
 
 /// <summary>
 /// Resolves the app's per-user data directory (config, games.json, backups, cache, logs).

@@ -18,7 +18,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services;
 
@@ -30,6 +29,8 @@ namespace OptiscalerClient.Services;
 /// </summary>
 public sealed class ConfigStore : IConfigStore
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
     private static readonly object Sync = new();
     private static readonly Dictionary<string, AppConfiguration> Shared = new(StringComparer.OrdinalIgnoreCase);
 
@@ -46,10 +47,11 @@ public sealed class ConfigStore : IConfigStore
     {
     }
 
-    public ConfigStore(string configFilePath, IUiStateStore uiStateStore)
+    public ConfigStore(string configFilePath, IUiStateStore uiStateStore, IDiagnosticSink? diagnostics = null)
     {
         ConfigFilePath = Path.GetFullPath(configFilePath);
         _uiStateStore = uiStateStore;
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
     }
 
     public string ConfigFilePath { get; }
@@ -86,7 +88,7 @@ public sealed class ConfigStore : IConfigStore
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Config] Failed to persist initial config: {ex.Message}");
+                        _diagnostics.Log($"[Config] Failed to persist initial config: {ex.Message}");
                     }
                 }
 
@@ -98,7 +100,7 @@ public sealed class ConfigStore : IConfigStore
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Config] Failed to load configuration, using defaults: {ex.Message}");
+                _diagnostics.Log($"[Config] Failed to load configuration, using defaults: {ex.Message}");
                 config = new AppConfiguration();
             }
 
@@ -197,7 +199,7 @@ public sealed class ConfigStore : IConfigStore
         }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[Config] Failed to merge repos from template: {ex.Message}");
+            AppServices.Diagnostics.Log($"[Config] Failed to merge repos from template: {ex.Message}");
         }
     }
 }

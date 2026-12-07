@@ -17,8 +17,8 @@ public class GameMetadataService
     private readonly string _coversCachePath;
     private readonly string _iconsCachePath;
     private readonly ComponentManagementService? _componentService;
-    private readonly GameIconCoverService _iconCovers = new();
-    private readonly LauncherCoverLocator _launcherCovers = new();
+    private readonly GameIconCoverService _iconCovers;
+    private readonly LauncherCoverLocator _launcherCovers;
 
     // Sentinels carry the version of the source chain that gave up on the game; bumping it whenever a
     // source is added retries those "no cover" verdicts once. Legacy sentinels are empty files.
@@ -44,12 +44,16 @@ public class GameMetadataService
     public GameMetadataService(
         ComponentManagementService? componentService = null,
         INetworkClientFactory? networkClientFactory = null,
-        IDiagnosticSink? diagnostics = null)
+        IDiagnosticSink? diagnostics = null,
+        GameIconCoverService? iconCovers = null,
+        LauncherCoverLocator? launcherCovers = null)
     {
         var factory = networkClientFactory ?? NetworkService.ClientFactory;
         _httpClient = factory.CreateClient(TimeSpan.FromSeconds(10), "OptiscalerClient/1.0");
         _diagnostics = diagnostics ?? NullDiagnosticSink.Instance;
         _componentService = componentService;
+        _iconCovers = iconCovers ?? AppServices.IconCovers;
+        _launcherCovers = launcherCovers ?? AppServices.LauncherCovers;
 
         // Caching covers in AppData
         _coversCachePath = Path.Combine(AppPaths.GetAppDataRoot(), "Covers");

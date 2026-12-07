@@ -16,7 +16,6 @@
 
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text.Json;
@@ -25,6 +24,8 @@ namespace OptiscalerClient.Services;
 
 public class GameScannerService
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
     private readonly IReadOnlyList<ScannerRegistration> _registrations;
     private readonly IReadOnlyList<IGameScanner> _scanners;
     private readonly ExclusionService _exclusions;
@@ -45,9 +46,13 @@ public class GameScannerService
     {
     }
 
-    public GameScannerService(IReadOnlyList<ScannerRegistration> registrations)
+    public GameScannerService(
+        IReadOnlyList<ScannerRegistration> registrations,
+        IDiagnosticSink? diagnostics = null,
+        ExclusionService? exclusions = null)
     {
         ArgumentNullException.ThrowIfNull(registrations);
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
         _registrations = registrations;
         _scanners = registrations.Select(registration => registration.Scanner).ToArray();
 
@@ -62,7 +67,7 @@ public class GameScannerService
         var configPath = File.Exists(appDataConfig) && HasScanExclusions(appDataConfig)
             ? appDataConfig
             : templateConfig;
-        _exclusions = new ExclusionService(configPath);
+        _exclusions = exclusions ?? AppServices.CreateExclusions(configPath);
     }
 
     private static bool HasScanExclusions(string configPath)
@@ -83,7 +88,7 @@ public class GameScannerService
     {
         return await Task.Run(async () =>
         {
-            DebugWindow.Log("[Scanner] Executing global game scan across all platforms...");
+            _diagnostics.Log("[Scanner] Executing global game scan across all platforms...");
             GameAnalyzerService.LoadCacheFromDisk();
 
             if (scanConfig == null)
@@ -126,18 +131,18 @@ public class GameScannerService
 
             if (scanConfig.CustomFolders != null && scanConfig.CustomFolders.Count > 0)
             {
-                DebugWindow.Log($"[Scanner] Scanning {scanConfig.CustomFolders.Count} custom folder(s)...");
+                _diagnostics.Log($"[Scanner] Scanning {scanConfig.CustomFolders.Count} custom folder(s)...");
                 foreach (var customFolder in scanConfig.CustomFolders)
                 {
                     try
                     {
                         var customGames = ScanCustomFolder(customFolder);
-                        DebugWindow.Log($"[Scanner] Found {customGames.Count} games in '{customFolder}'");
+                        _diagnostics.Log($"[Scanner] Found {customGames.Count} games in '{customFolder}'");
                         allScannedGames.AddRange(customGames.Where(g => !_exclusions.IsExcluded(g) && IsDriveAllowed(g)));
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Scanner] Error scanning custom folder '{customFolder}': {ex.Message}");
+                        _diagnostics.Log($"[Scanner] Error scanning custom folder '{customFolder}': {ex.Message}");
                     }
                 }
             }
@@ -148,7 +153,7 @@ public class GameScannerService
             allScannedGames = ScanGameListHelper.Deduplicate(allScannedGames);
 
             // ── 3. Parallel game analysis (up to 4 concurrent) ─────────────────
-            var analyzer = new GameAnalyzerService();
+            var analyzer = AppServices.Analyzer;
             var games = new Game[allScannedGames.Count];
             Parallel.For(0, allScannedGames.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
             {
@@ -160,7 +165,7 @@ public class GameScannerService
             GameAnalyzerService.FlushCacheToDisk();
 
             var result = ScanGameListHelper.Order(games);
-            DebugWindow.Log($"[Scanner] Scan completed. Found {result.Count} games (UpscalerFilter={scanConfig.UpscalerFilter}).");
+            _diagnostics.Log($"[Scanner] Scan completed. Found {result.Count} games (UpscalerFilter={scanConfig.UpscalerFilter}).");
             return result;
         }, cancellationToken);
     }
@@ -170,13 +175,13 @@ public class GameScannerService
     {
         try
         {
-            DebugWindow.Log($"[Scanner] Scanning {descriptor.LibraryLabel}...");
+            AppServices.Diagnostics.Log($"[Scanner] Scanning {descriptor.LibraryLabel}...");
             return await scanner.ScanAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             // One broken platform must not discard the others' results.
-            DebugWindow.Log($"[Scanner] {descriptor.ErrorLabel} scan error: {ex.Message}");
+            AppServices.Diagnostics.Log($"[Scanner] {descriptor.ErrorLabel} scan error: {ex.Message}");
             return new List<Game>();
         }
     }
@@ -187,7 +192,7 @@ public class GameScannerService
 
         if (!Directory.Exists(rootFolder))
         {
-            DebugWindow.Log($"[Scanner] Custom folder does not exist: {rootFolder}");
+            _diagnostics.Log($"[Scanner] Custom folder does not exist: {rootFolder}");
             return games;
         }
 
@@ -234,7 +239,7 @@ public class GameScannerService
                         };
 
                         games.Add(game);
-                        DebugWindow.Log($"[Scanner] Found custom game: {gameName} ({Path.GetFileName(exePath)})");
+                        _diagnostics.Log($"[Scanner] Found custom game: {gameName} ({Path.GetFileName(exePath)})");
 
                         // Only take the first valid exe per game folder to avoid duplicates
                         break;
@@ -242,13 +247,13 @@ public class GameScannerService
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Scanner] Error scanning game folder '{gameFolder}': {ex.Message}");
+                    _diagnostics.Log($"[Scanner] Error scanning game folder '{gameFolder}': {ex.Message}");
                 }
             }
         }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[Scanner] Error accessing custom folder '{rootFolder}': {ex.Message}");
+            _diagnostics.Log($"[Scanner] Error accessing custom folder '{rootFolder}': {ex.Message}");
         }
 
         return games;

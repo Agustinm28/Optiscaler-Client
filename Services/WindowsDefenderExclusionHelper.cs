@@ -22,7 +22,6 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services;
 
@@ -94,7 +93,7 @@ public static class WindowsDefenderExclusionHelper
             catch (OperationCanceledException)
             {
                 try { proc.Kill(entireProcessTree: true); } catch { }
-                DebugWindow.Log("[WindowsDefenderExclusion] Timed out waiting for the elevated PowerShell command.");
+                AppServices.Diagnostics.Log("[WindowsDefenderExclusion] Timed out waiting for the elevated PowerShell command.");
                 return false;
             }
             if (proc.ExitCode != 0) return false;
@@ -104,12 +103,12 @@ public static class WindowsDefenderExclusionHelper
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
         {
-            DebugWindow.Log("[WindowsDefenderExclusion] User declined the elevation prompt.");
+            AppServices.Diagnostics.Log("[WindowsDefenderExclusion] User declined the elevation prompt.");
             return false;
         }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[WindowsDefenderExclusion] Could not add exclusion: {ex.Message}");
+            AppServices.Diagnostics.Log($"[WindowsDefenderExclusion] Could not add exclusion: {ex.Message}");
             return false;
         }
     }

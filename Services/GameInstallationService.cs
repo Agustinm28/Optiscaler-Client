@@ -24,16 +24,17 @@ using System.Threading;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Services.Installation;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
     public class GameInstallationService
     {
+        private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
         private const string BackupFolderName = InstallationArtifactCatalog.BackupFolderName;
         private const string ManifestFileName = InstallationArtifactCatalog.ManifestFileName;
 
-        private readonly BackupStoreService _backupStore = new();
+        private readonly BackupStoreService _backupStore = AppServices.Backups;
         private readonly IBackupRestoreCoordinator _backups;
         private readonly IInstallationOrchestrator _orchestrator;
         private readonly IGameLayoutResolver _layout;
@@ -48,8 +49,9 @@ namespace OptiscalerClient.Services
         public GameInstallationService() : this(new InstallationOrchestrator()) { }
 
         /// <summary>Injectable seam used by AppTests to drive install steps and failures.</summary>
-        public GameInstallationService(IInstallationOrchestrator orchestrator)
+        public GameInstallationService(IInstallationOrchestrator orchestrator, IDiagnosticSink? diagnostics = null)
         {
+            _diagnostics = diagnostics ?? AppServices.Diagnostics;
             _orchestrator = orchestrator;
             _backups = new BackupRestoreCoordinator(_backupStore);
             _layout = new GameLayoutResolver();
@@ -194,7 +196,7 @@ namespace OptiscalerClient.Services
             if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
                 throw new DirectoryNotFoundException("The game installation directory could not be resolved.");
 
-            new ProfileManagementService().WriteOptiScalerIniToFile(gameDir, profile);
+            AppServices.Profiles.WriteOptiScalerIniToFile(gameDir, profile);
 
             var manifest = _backups.LoadManifest(game.InstallPath);
             if (manifest != null)
@@ -203,7 +205,7 @@ namespace OptiscalerClient.Services
                 _backups.SaveManifest(game.InstallPath, manifest);
             }
 
-            DebugWindow.Log($"[Profile] Applied profile '{profile.Name}' without reinstalling for {game.Name}; restart required.");
+            _diagnostics.Log($"[Profile] Applied profile '{profile.Name}' without reinstalling for {game.Name}; restart required.");
         }
 
         /// <summary>
@@ -315,12 +317,12 @@ namespace OptiscalerClient.Services
             game.Fsr4ExtraVersion = extrasVersion;
 
             // Re-analyze so the UI reflects the swap immediately, same as InstallOptiScaler does.
-            var analyzer = new GameAnalyzerService();
+            var analyzer = AppServices.Analyzer;
             GameAnalyzerService.InvalidateCacheForPath(game.InstallPath);
             analyzer.AnalyzeGame(game, forceRefresh: true);
             GameAnalyzerService.FlushCacheToDisk();
 
-            DebugWindow.Log($"[DllSwap] Swapped [{manifest.DllSwapTargetFileName}] for '{game.Name}' with FSR4 v{extrasVersion}");
+            _diagnostics.Log($"[DllSwap] Swapped [{manifest.DllSwapTargetFileName}] for '{game.Name}' with FSR4 v{extrasVersion}");
             return new DllSwapResult(targetFileNames, extrasVersion);
         }
 
@@ -439,7 +441,7 @@ namespace OptiscalerClient.Services
                     gameDir = !string.IsNullOrEmpty(installedDir) && Directory.Exists(installedDir)
                         ? installedDir
                         : candidate;
-                    DebugWindow.Log($"[Uninstall] Found external backup for '{game.Name}' at store key: {candidate}, game dir: {gameDir}");
+                    _diagnostics.Log($"[Uninstall] Found external backup for '{game.Name}' at store key: {candidate}, game dir: {gameDir}");
                     break;
                 }
             }
@@ -457,7 +459,7 @@ namespace OptiscalerClient.Services
                     manifest = _backupStore.LoadManifest(recordedDir);
                     usingExternalStore = true;
                     gameDir = recordedDir;
-                    DebugWindow.Log($"[Uninstall] Resolved backup for '{game.Name}' by manifest: {gameDir}");
+                    _diagnostics.Log($"[Uninstall] Resolved backup for '{game.Name}' by manifest: {gameDir}");
                 }
             }
 
@@ -479,7 +481,7 @@ namespace OptiscalerClient.Services
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Uninstall] Legacy manifest search failed: {ex.Message}");
+                    _diagnostics.Log($"[Uninstall] Legacy manifest search failed: {ex.Message}");
                 }
 
                 if (legacyManifestPath != null && File.Exists(legacyManifestPath))
@@ -491,7 +493,7 @@ namespace OptiscalerClient.Services
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Uninstall] Corrupt legacy manifest at '{legacyManifestPath}': {ex.Message}");
+                        _diagnostics.Log($"[Uninstall] Corrupt legacy manifest at '{legacyManifestPath}': {ex.Message}");
                     }
 
                     if (manifest?.InstalledGameDirectory != null && Directory.Exists(manifest.InstalledGameDirectory))
@@ -529,12 +531,12 @@ namespace OptiscalerClient.Services
                             usingExternalStore = true;
                             storeKey = gameDir; // legacy migration uses gameDir as its slug key
                             backupDir = _backupStore.GetFilesDir(gameDir);
-                            DebugWindow.Log($"[Uninstall] On-demand migration completed for '{game.Name}'");
+                            _diagnostics.Log($"[Uninstall] On-demand migration completed for '{game.Name}'");
                         }
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Uninstall] On-demand migration failed, using legacy folder directly: {ex.Message}");
+                        _diagnostics.Log($"[Uninstall] On-demand migration failed, using legacy folder directly: {ex.Message}");
                         backupDir = legacyBackupDir; // fall back to legacy folder as source
                     }
                 }
@@ -562,7 +564,7 @@ namespace OptiscalerClient.Services
                         if (File.Exists(filePath))
                             DeleteFileWithRetry(filePath);
                     }
-                    catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to delete '{installedFile}': {ex.Message}"); }
+                    catch (Exception ex) { _diagnostics.Log($"[Uninstall] Failed to delete '{installedFile}': {ex.Message}"); }
                 }
 
                 // Step 1b: Unconditionally remove known OptiScaler files not tracked in the manifest
@@ -581,10 +583,10 @@ namespace OptiscalerClient.Services
                         if (File.Exists(artifactPath))
                         {
                             DeleteFileWithRetry(artifactPath);
-                            DebugWindow.Log($"[Uninstall] Removed known OptiScaler file not tracked in manifest: {artifact}");
+                            _diagnostics.Log($"[Uninstall] Removed known OptiScaler file not tracked in manifest: {artifact}");
                         }
                     }
-                    catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to remove known file '{artifact}': {ex.Message}"); }
+                    catch (Exception ex) { _diagnostics.Log($"[Uninstall] Failed to remove known file '{artifact}': {ex.Message}"); }
                 }
 
                 // Step 2: Restore overwritten files from backup (external store or legacy folder).
@@ -641,7 +643,7 @@ namespace OptiscalerClient.Services
                         if (Directory.Exists(dirPath) && !Directory.EnumerateFileSystemEntries(dirPath).Any())
                             DeleteDirectoryWithRetry(dirPath, false);
                     }
-                    catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to remove directory '{installedDir}': {ex.Message}"); }
+                    catch (Exception ex) { _diagnostics.Log($"[Uninstall] Failed to remove directory '{installedDir}': {ex.Message}"); }
                 }
 
                 // Step 3b: Unconditionally remove known OptiScaler directories.
@@ -654,10 +656,10 @@ namespace OptiscalerClient.Services
                         foreach (var dirPath in ResolveKnownDirectoriesIgnoreCase(gameDir, knownDir).ToList())
                         {
                             DeleteDirectoryWithRetry(dirPath, true);
-                            DebugWindow.Log($"[Uninstall] Removed known OptiScaler directory: {Path.GetFileName(dirPath)}");
+                            _diagnostics.Log($"[Uninstall] Removed known OptiScaler directory: {Path.GetFileName(dirPath)}");
                         }
                     }
-                    catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to remove known directory '{knownDir}': {ex.Message}"); }
+                    catch (Exception ex) { _diagnostics.Log($"[Uninstall] Failed to remove known directory '{knownDir}': {ex.Message}"); }
                 }
             }
             else
@@ -691,16 +693,16 @@ namespace OptiscalerClient.Services
                             catch (Exception ex)
                             {
                                 failedRestores.Add(relativePath);
-                                DebugWindow.Log($"[Uninstall] Failed to restore legacy backup file: {ex.Message}");
+                                _diagnostics.Log($"[Uninstall] Failed to restore legacy backup file: {ex.Message}");
                             }
                         }
 
                         if (!RestoreSafety.CanDeleteBackup(failedRestores))
-                            DebugWindow.Log("[Uninstall] Legacy backup folder kept because at least one original file could not be restored.");
+                            _diagnostics.Log("[Uninstall] Legacy backup folder kept because at least one original file could not be restored.");
                         else
                         {
                             try { DeleteDirectoryWithRetry(innerLegacyBackupDir, true); }
-                            catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to delete legacy backup dir: {ex.Message}"); }
+                            catch (Exception ex) { _diagnostics.Log($"[Uninstall] Failed to delete legacy backup dir: {ex.Message}"); }
                         }
                     }
                 }
@@ -732,7 +734,7 @@ namespace OptiscalerClient.Services
                             if (!File.Exists(backupPath) && !Directory.Exists(legacyBackupDir))
                                 DeleteFileWithRetry(filePath);
                         }
-                        catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to clean legacy artifact '{fileName}': {ex.Message}"); }
+                        catch (Exception ex) { _diagnostics.Log($"[Uninstall] Failed to clean legacy artifact '{fileName}': {ex.Message}"); }
                     }
                 }
             }
@@ -745,7 +747,7 @@ namespace OptiscalerClient.Services
             {
                 var runtimePath = Path.Combine(gameDir, runtimeFile);
                 try { if (File.Exists(runtimePath)) DeleteFileWithRetry(runtimePath); }
-                catch (Exception ex) { DebugWindow.Log($"[Uninstall] Could not delete runtime file '{runtimeFile}': {ex.Message}"); }
+                catch (Exception ex) { _diagnostics.Log($"[Uninstall] Could not delete runtime file '{runtimeFile}': {ex.Message}"); }
             }
 
             // dlss-enabler-headless.dll itself lives wherever ResolveExtrasRoot put it (see
@@ -755,7 +757,7 @@ namespace OptiscalerClient.Services
                 var enablerLogPath = Path.Combine(ResolveExtrasRoot(gameDir), "dlss-enabler.log");
                 if (File.Exists(enablerLogPath)) DeleteFileWithRetry(enablerLogPath);
             }
-            catch (Exception ex) { DebugWindow.Log($"[Uninstall] Could not delete runtime file 'dlss-enabler.log': {ex.Message}"); }
+            catch (Exception ex) { _diagnostics.Log($"[Uninstall] Could not delete runtime file 'dlss-enabler.log': {ex.Message}"); }
 
             // Remove external backup store entry ONLY when every original was restored. A
             // locked/corrupt backup would otherwise be destroyed while the game is left with
@@ -763,14 +765,14 @@ namespace OptiscalerClient.Services
             if (RestoreSafety.CanDeleteBackup(failedRestores))
                 _backupStore.DeleteBackup(storeKey ?? gameDir);
             else
-                DebugWindow.Log($"[Uninstall] Backup store KEPT: {failedRestores.Count} original file(s) could not be restored: {string.Join(", ", failedRestores)}");
+                _diagnostics.Log($"[Uninstall] Backup store KEPT: {failedRestores.Count} original file(s) could not be restored: {string.Join(", ", failedRestores)}");
 
             // Remove legacy OptiScalerBackup/ folder if it still exists
             // (first uninstall after migration from v1.0.4, or if migration was skipped)
             if (RestoreSafety.CanDeleteBackup(failedRestores) && Directory.Exists(legacyBackupDir))
             {
                 try { DeleteDirectoryWithRetry(legacyBackupDir, true); }
-                catch (Exception ex) { DebugWindow.Log($"[Uninstall] Could not remove legacy backup directory: {ex.Message}"); }
+                catch (Exception ex) { _diagnostics.Log($"[Uninstall] Could not remove legacy backup directory: {ex.Message}"); }
             }
 
             // Clear game state immediately so the UI reflects the uninstallation
@@ -783,7 +785,7 @@ namespace OptiscalerClient.Services
             game.Fsr4DllSwapTargetFileName = null;
 
             // Re-analyze to refresh DLSS/FSR/XeSS detection after files were removed/restored
-            var analyzer = new GameAnalyzerService();
+            var analyzer = AppServices.Analyzer;
             GameAnalyzerService.InvalidateCacheForPath(game.InstallPath);
             analyzer.AnalyzeGame(game, forceRefresh: true);
             GameAnalyzerService.FlushCacheToDisk();
@@ -859,12 +861,12 @@ namespace OptiscalerClient.Services
                 return false;
 
             var backupDir = Path.Combine(gameDir, BackupFolderName);
-            DebugWindow.Log($"[Recovery] Found incomplete install manifest (status={manifest.OperationStatus}). Starting recovery for: {gameDir}");
+            _diagnostics.Log($"[Recovery] Found incomplete install manifest (status={manifest.OperationStatus}). Starting recovery for: {gameDir}");
 
             var rollbackSummary = RollbackFailedInstall(gameDir, backupDir, manifest);
             ValidateAndHealPostUninstall(gameDir, backupDir, manifest);
 
-            DebugWindow.Log($"[Recovery] Completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}");
+            _diagnostics.Log($"[Recovery] Completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}");
             return true;
         }
 
@@ -872,7 +874,7 @@ namespace OptiscalerClient.Services
             _cleaner.CleanupPriorInstallForUpdate(gameDir, storeKey, priorManifest, rollbackJournal);
 
         private static void RemovePluginsDirIfEmpty(string dir, ITransactionJournal? rollbackJournal = null) =>
-            new ResidualArtifactCleaner().RemovePluginsDirIfEmpty(dir, rollbackJournal);
+            AppServices.CreateResidualCleaner().RemovePluginsDirIfEmpty(dir, rollbackJournal);
 
         private List<KeyFileSnapshot> CapturePreInstallKeySnapshot(string gameDir, string injectionDllName) =>
             _cleaner.CapturePreInstallKeySnapshot(gameDir, injectionDllName);
@@ -907,7 +909,7 @@ namespace OptiscalerClient.Services
                     if (TryDeleteFileIfExists(fullPath))
                     {
                         deletedResidues++;
-                        DebugWindow.Log($"[Uninstall][Validate] Removed residue created by install: {record.RelativePath}");
+                        _diagnostics.Log($"[Uninstall][Validate] Removed residue created by install: {record.RelativePath}");
                     }
                 }
 
@@ -928,7 +930,7 @@ namespace OptiscalerClient.Services
                         if (TryRestoreFromBackup(gameDir, backupDir, record.RelativePath, record.BackupRelativePath))
                         {
                             restoredFiles++;
-                            DebugWindow.Log($"[Uninstall][Validate] Restored overwritten file from backup: {record.RelativePath}");
+                            _diagnostics.Log($"[Uninstall][Validate] Restored overwritten file from backup: {record.RelativePath}");
                         }
                     }
                 }
@@ -968,7 +970,7 @@ namespace OptiscalerClient.Services
                     if (mismatch && TryRestoreFromBackup(gameDir, backupDir, relativePath, relativePath))
                     {
                         restoredFiles++;
-                        DebugWindow.Log($"[Uninstall][Validate] Restored key file to pre-install state: {relativePath}");
+                        _diagnostics.Log($"[Uninstall][Validate] Restored key file to pre-install state: {relativePath}");
                     }
                     continue;
                 }
@@ -982,14 +984,14 @@ namespace OptiscalerClient.Services
                     if (TryDeleteFileIfExists(fullPath))
                     {
                         deletedResidues++;
-                        DebugWindow.Log($"[Uninstall][Validate] Removed known residue: {relativePath}");
+                        _diagnostics.Log($"[Uninstall][Validate] Removed known residue: {relativePath}");
                     }
                 }
             }
 
             // NOTE: Backup directory cleanup is now handled by ForceRemoveAllArtifacts.
 
-            DebugWindow.Log($"[Uninstall][Validate] Validation completed. Restored={restoredFiles}, ResiduesRemoved={deletedResidues}");
+            _diagnostics.Log($"[Uninstall][Validate] Validation completed. Restored={restoredFiles}, ResiduesRemoved={deletedResidues}");
         }
 
         /// <summary>
@@ -1034,7 +1036,7 @@ namespace OptiscalerClient.Services
             if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
                 throw new Exception($"Could not determine game directory for '{game.Name}'.");
 
-            DebugWindow.Log($"[FolderCleanup] Starting force cleanup for '{game.Name}' at: {gameDir}");
+            _diagnostics.Log($"[FolderCleanup] Starting force cleanup for '{game.Name}' at: {gameDir}");
 
             ForceRemoveAllArtifacts(gameDir, manifest, selectedSensitiveFiles);
 
@@ -1046,7 +1048,7 @@ namespace OptiscalerClient.Services
             if (Directory.Exists(legacyBackupDir))
             {
                 try { Directory.Delete(legacyBackupDir, true); }
-                catch (Exception ex) { DebugWindow.Log($"[FolderCleanup] Could not remove legacy backup dir: {ex.Message}"); }
+                catch (Exception ex) { _diagnostics.Log($"[FolderCleanup] Could not remove legacy backup dir: {ex.Message}"); }
             }
 
             // Mark the game as uninstalled and re-run the analyser so that FSR/XeSS/DLSS
@@ -1061,7 +1063,7 @@ namespace OptiscalerClient.Services
             game.HelixSRVersion = null;
             game.Fsr4ExtraVersion = null;
 
-            var analyzer = new GameAnalyzerService();
+            var analyzer = AppServices.Analyzer;
             GameAnalyzerService.InvalidateCacheForPath(game.InstallPath);
             analyzer.AnalyzeGame(game, forceRefresh: true);
 
@@ -1075,7 +1077,7 @@ namespace OptiscalerClient.Services
 
             GameAnalyzerService.FlushCacheToDisk();
 
-            DebugWindow.Log($"[FolderCleanup] Completed for '{game.Name}'.");
+            _diagnostics.Log($"[FolderCleanup] Completed for '{game.Name}'.");
         }
         
         /// <summary>
@@ -1139,12 +1141,12 @@ namespace OptiscalerClient.Services
                         {
                             File.Delete(fullPath);
                             deletedCount++;
-                            DebugWindow.Log($"[Uninstall][ForceClean] Deleted file: {artifact}");
+                            _diagnostics.Log($"[Uninstall][ForceClean] Deleted file: {artifact}");
                         }
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Uninstall][ForceClean] Could not delete '{artifact}': {ex.Message}");
+                        _diagnostics.Log($"[Uninstall][ForceClean] Could not delete '{artifact}': {ex.Message}");
                     }
                 }
 
@@ -1156,12 +1158,12 @@ namespace OptiscalerClient.Services
                         foreach (var fullPath in ResolveKnownDirectoriesIgnoreCase(dir, knownDir).ToList())
                         {
                             DeleteDirectoryWithRetry(fullPath, true);
-                            DebugWindow.Log($"[Uninstall][ForceClean] Deleted directory: {Path.GetFileName(fullPath)}");
+                            _diagnostics.Log($"[Uninstall][ForceClean] Deleted directory: {Path.GetFileName(fullPath)}");
                         }
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Uninstall][ForceClean] Could not delete directory '{knownDir}': {ex.Message}");
+                        _diagnostics.Log($"[Uninstall][ForceClean] Could not delete directory '{knownDir}': {ex.Message}");
                     }
                 }
 
@@ -1174,12 +1176,12 @@ namespace OptiscalerClient.Services
                     if (Directory.Exists(backupDir))
                     {
                         Directory.Delete(backupDir, true);
-                        DebugWindow.Log("[Uninstall][ForceClean] Removed backup directory.");
+                        _diagnostics.Log("[Uninstall][ForceClean] Removed backup directory.");
                     }
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Uninstall][ForceClean] Could not remove backup directory: {ex.Message}");
+                    _diagnostics.Log($"[Uninstall][ForceClean] Could not remove backup directory: {ex.Message}");
                 }
 
                 // Delete user-selected sensitive files
@@ -1194,18 +1196,18 @@ namespace OptiscalerClient.Services
                             {
                                 File.Delete(fullPath);
                                 deletedCount++;
-                                DebugWindow.Log($"[Uninstall][ForceClean] Deleted sensitive file: {sensitiveFile}");
+                                _diagnostics.Log($"[Uninstall][ForceClean] Deleted sensitive file: {sensitiveFile}");
                             }
                         }
                         catch (Exception ex)
                         {
-                            DebugWindow.Log($"[Uninstall][ForceClean] Could not delete sensitive file '{sensitiveFile}': {ex.Message}");
+                            _diagnostics.Log($"[Uninstall][ForceClean] Could not delete sensitive file '{sensitiveFile}': {ex.Message}");
                         }
                     }
                 }
             }
 
-            DebugWindow.Log($"[Uninstall][ForceClean] Final sweep completed. Files removed: {deletedCount}");
+            _diagnostics.Log($"[Uninstall][ForceClean] Final sweep completed. Files removed: {deletedCount}");
         }
 
         /// <summary>
@@ -1217,7 +1219,7 @@ namespace OptiscalerClient.Services
         /// </summary>
         private void SweepResidualFilesFromCache(string gameDir, InstallationManifest? manifest)
         {
-            var componentService = new ComponentManagementService();
+            var componentService = AppServices.Components;
             var cacheDirs = new List<string>();
 
             // Resolve the OptiScaler version cache directory
@@ -1240,7 +1242,7 @@ namespace OptiscalerClient.Services
 
             if (cacheDirs.Count == 0)
             {
-                DebugWindow.Log("[Uninstall][CacheSweep] No cache directories found — skipping cache-based sweep.");
+                _diagnostics.Log("[Uninstall][CacheSweep] No cache directories found — skipping cache-based sweep.");
                 return;
             }
 
@@ -1258,13 +1260,13 @@ namespace OptiscalerClient.Services
                 }
                 catch (Exception ex)
                 {
-                    DebugWindow.Log($"[Uninstall][CacheSweep] Error enumerating cache dir '{cacheDir}': {ex.Message}");
+                    _diagnostics.Log($"[Uninstall][CacheSweep] Error enumerating cache dir '{cacheDir}': {ex.Message}");
                 }
             }
 
             if (cachedRelativePaths.Count == 0)
             {
-                DebugWindow.Log("[Uninstall][CacheSweep] Cache directories are empty — skipping.");
+                _diagnostics.Log("[Uninstall][CacheSweep] Cache directories are empty — skipping.");
                 return;
             }
 
@@ -1289,12 +1291,12 @@ namespace OptiscalerClient.Services
                         {
                             File.Delete(fullPath);
                             deletedCount++;
-                            DebugWindow.Log($"[Uninstall][CacheSweep] Deleted residual file: {relativePath}");
+                            _diagnostics.Log($"[Uninstall][CacheSweep] Deleted residual file: {relativePath}");
                         }
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Uninstall][CacheSweep] Could not delete '{relativePath}': {ex.Message}");
+                        _diagnostics.Log($"[Uninstall][CacheSweep] Could not delete '{relativePath}': {ex.Message}");
                     }
                 }
 
@@ -1311,17 +1313,17 @@ namespace OptiscalerClient.Services
                         if (Directory.Exists(dirPath) && !Directory.EnumerateFileSystemEntries(dirPath).Any())
                         {
                             Directory.Delete(dirPath, false);
-                            DebugWindow.Log($"[Uninstall][CacheSweep] Removed empty directory: {Path.GetRelativePath(dir, dirPath)}");
+                            _diagnostics.Log($"[Uninstall][CacheSweep] Removed empty directory: {Path.GetRelativePath(dir, dirPath)}");
                         }
                     }
                     catch (Exception ex)
                     {
-                        DebugWindow.Log($"[Uninstall][CacheSweep] Could not remove directory: {ex.Message}");
+                        _diagnostics.Log($"[Uninstall][CacheSweep] Could not remove directory: {ex.Message}");
                     }
                 }
             }
 
-            DebugWindow.Log($"[Uninstall][CacheSweep] Cache comparison sweep completed. Residual files removed: {deletedCount}");
+            _diagnostics.Log($"[Uninstall][CacheSweep] Cache comparison sweep completed. Residual files removed: {deletedCount}");
         }
 
         /// <summary>Compatibility alias retained for the uninstall/HelixSR call sites; the real
@@ -1395,17 +1397,17 @@ namespace OptiscalerClient.Services
             var asiFileName = Path.GetFileName(asiSourcePath);
             var destAsi = Path.Combine(pluginsDir, asiFileName);
             File.Copy(asiSourcePath, destAsi, overwrite: true);
-            DebugWindow.Log($"[AsiPlugin] Installed to {destAsi}");
+            _diagnostics.Log($"[AsiPlugin] Installed to {destAsi}");
 
             // LoadAsiPlugins must live in [Plugins] to be honored by OptiScaler's ini schema.
             if (File.Exists(ResolveOptiScalerIniPath(gameDir)))
             {
                 ModifyOptiScalerIni(gameDir, "LoadAsiPlugins", "true", "Plugins");
-                DebugWindow.Log($"[AsiPlugin] Patched OptiScaler.ini: [Plugins] LoadAsiPlugins=true ({asiFileName})");
+                _diagnostics.Log($"[AsiPlugin] Patched OptiScaler.ini: [Plugins] LoadAsiPlugins=true ({asiFileName})");
             }
             else
             {
-                DebugWindow.Log($"[AsiPlugin] OptiScaler.ini not found at {ResolveOptiScalerIniPath(gameDir)}, skipping patch");
+                _diagnostics.Log($"[AsiPlugin] OptiScaler.ini not found at {ResolveOptiScalerIniPath(gameDir)}, skipping patch");
             }
         }
 
@@ -1444,7 +1446,7 @@ namespace OptiscalerClient.Services
                                     string? helixsrVersion = null,
                                     string? overrideGameDir = null)
         {
-            DebugWindow.Log($"[Install][HelixSR] Starting HelixSR installation for game: {game.Name}");
+            _diagnostics.Log($"[Install][HelixSR] Starting HelixSR installation for game: {game.Name}");
             if (!Directory.Exists(cachePath))
                 throw new DirectoryNotFoundException("HelixSR cache directory not found. Please download HelixSR first.");
 
@@ -1570,17 +1572,17 @@ namespace OptiscalerClient.Services
                 game.HelixSRVersion = helixsrVersion;
 
                 // Post-Install: Re-analyze to refresh component information.
-                var analyzer = new GameAnalyzerService();
+                var analyzer = AppServices.Analyzer;
                 GameAnalyzerService.InvalidateCacheForPath(game.InstallPath);
                 analyzer.AnalyzeGame(game, forceRefresh: true);
                 GameAnalyzerService.FlushCacheToDisk();
 
-                DebugWindow.Log($"[Install][HelixSR] Installation completed: {plan.Count} file(s), {manifest.FilesOverwritten.Count} original(s) backed up");
+                _diagnostics.Log($"[Install][HelixSR] Installation completed: {plan.Count} file(s), {manifest.FilesOverwritten.Count} original(s) backed up");
                 return gameDir;
             }
             catch (Exception ex)
             {
-                DebugWindow.Log($"[Install][HelixSR] Installation failed. Starting rollback. Error: {ex.Message}");
+                _diagnostics.Log($"[Install][HelixSR] Installation failed. Starting rollback. Error: {ex.Message}");
 
                 manifest.OperationStatus = "failed";
                 manifest.FinishedAtUtc = DateTime.UtcNow.ToString("O");
@@ -1588,8 +1590,8 @@ namespace OptiscalerClient.Services
 
                 var rollbackSummary = RollbackFailedInstall(gameDir, _backupStore.GetFilesDir(storeKey), manifest);
                 var journalSummary = rollbackJournal.Rollback();
-                DebugWindow.Log($"[Install][HelixSR] Rollback completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}, Failed={rollbackSummary.FailedPaths.Count}");
-                DebugWindow.Log($"[Install][HelixSR] Transaction rollback completed. Restored={journalSummary.Restored}, Deleted={journalSummary.Deleted}, DirectoriesRemoved={journalSummary.DirectoriesRemoved}, Failed={journalSummary.FailedPaths.Count}");
+                _diagnostics.Log($"[Install][HelixSR] Rollback completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}, Failed={rollbackSummary.FailedPaths.Count}");
+                _diagnostics.Log($"[Install][HelixSR] Transaction rollback completed. Restored={journalSummary.Restored}, Deleted={journalSummary.Deleted}, DirectoriesRemoved={journalSummary.DirectoriesRemoved}, Failed={journalSummary.FailedPaths.Count}");
 
                 // Same as InstallOptiScaler: an update must leave the previous install usable.
                 // For a new install the backup is only disposable when every restore succeeded.
@@ -1604,7 +1606,7 @@ namespace OptiscalerClient.Services
                 }
                 else
                 {
-                    DebugWindow.Log($"[Install][HelixSR] Backup store KEPT after failed rollback: {string.Join(", ", rollbackSummary.FailedPaths.Concat(journalSummary.FailedPaths))}");
+                    _diagnostics.Log($"[Install][HelixSR] Backup store KEPT after failed rollback: {string.Join(", ", rollbackSummary.FailedPaths.Concat(journalSummary.FailedPaths))}");
                 }
 
                 throw;

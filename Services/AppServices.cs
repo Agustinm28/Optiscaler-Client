@@ -34,19 +34,43 @@ public static class AppServices
         new(() => new GameInstallationService());
     private static readonly Lazy<FrameGenerationConfigurationService> _frameGeneration =
         new(() => new FrameGenerationConfigurationService());
+    private static readonly Lazy<GameAnalyzerService> _analyzer =
+        new(() => new GameAnalyzerService());
+    private static readonly Lazy<ProfileManagementService> _profiles =
+        new(() => new ProfileManagementService());
+    private static readonly Lazy<BackupStoreService> _backups =
+        new(() => new BackupStoreService());
+    private static readonly Lazy<CompatibilityListService> _compatibility =
+        new(() => new CompatibilityListService());
+    private static readonly Lazy<RenodxModsService> _renodx =
+        new(() => new RenodxModsService());
+    private static readonly Lazy<DlssNrOnAmdService> _dlssNrOnAmd =
+        new(() => new DlssNrOnAmdService());
+    private static readonly Lazy<DlssNrLinuxWrapperService> _dlssNrLinux =
+        new(() => new DlssNrLinuxWrapperService());
+    private static readonly Lazy<AmdNrBridgeService> _amdNrBridge =
+        new(() => new AmdNrBridgeService());
+    private static readonly Lazy<GameIconCoverService> _iconCovers =
+        new(() => new GameIconCoverService());
+    private static readonly Lazy<LauncherCoverLocator> _launcherCovers =
+        new(() => new LauncherCoverLocator());
     private static readonly Lazy<INetworkClientFactory> _networkClientFactory =
         new(() => OptiscalerClient.Services.NetworkService.ClientFactory);
 
-    private static IDiagnosticSink _diagnostics = NullDiagnosticSink.Instance;
+    // One shared sink instance for the whole process. Services capture this forwarder, not the
+    // current target, so wiring the debug window after a service was constructed still works.
+    private static readonly ForwardingDiagnosticSink _diagnostics = new();
 
-    /// <summary>Current diagnostic sink. Null until the app wires its debug-window adapter.</summary>
+    /// <summary>Current diagnostic sink. Discards messages until the app wires its adapter.</summary>
     public static IDiagnosticSink Diagnostics => _diagnostics;
 
-    /// <summary>Wires the UI adapter once at startup and forwards it to the static network seam.</summary>
+    /// <summary>Wires the UI adapter once at startup and forwards it to the static seams.</summary>
     public static void UseDiagnostics(IDiagnosticSink sink)
     {
-        _diagnostics = sink ?? NullDiagnosticSink.Instance;
+        var target = sink ?? NullDiagnosticSink.Instance;
+        _diagnostics.Target = target;
         OptiscalerClient.Services.NetworkService.SetDiagnosticSink(_diagnostics);
+        ServiceLog.Use(target.Log, target.Log);
     }
 
     public static ComponentManagementService Components => _components.Value;
@@ -54,6 +78,34 @@ public static class AppServices
     public static GameInstallationService Installations => _installations.Value;
 
     public static FrameGenerationConfigurationService FrameGeneration => _frameGeneration.Value;
+
+    /// <summary>Shared analyzer. Its cache is static, but one instance keeps collaborators stable.</summary>
+    public static GameAnalyzerService Analyzer => _analyzer.Value;
+
+    public static ProfileManagementService Profiles => _profiles.Value;
+
+    public static BackupStoreService Backups => _backups.Value;
+
+    public static CompatibilityListService CompatibilityList => _compatibility.Value;
+
+    public static RenodxModsService RenodxMods => _renodx.Value;
+
+    public static DlssNrOnAmdService DlssNrOnAmd => _dlssNrOnAmd.Value;
+
+    public static DlssNrLinuxWrapperService DlssNrLinux => _dlssNrLinux.Value;
+
+    public static AmdNrBridgeService AmdNrBridge => _amdNrBridge.Value;
+
+    public static GameIconCoverService IconCovers => _iconCovers.Value;
+
+    public static LauncherCoverLocator LauncherCovers => _launcherCovers.Value;
+
+    /// <summary>Exclusion rules are config-path scoped, so the scanner asks the composition root
+    /// to build it instead of constructing a service from another service.</summary>
+    public static ExclusionService CreateExclusions(string configPath) => new(configPath);
+
+    /// <summary>Stateless cleaner for static helpers that have no instance collaborators.</summary>
+    public static Installation.ResidualArtifactCleaner CreateResidualCleaner() => new();
 
     public static INetworkClientFactory NetworkClientFactory => _networkClientFactory.Value;
 

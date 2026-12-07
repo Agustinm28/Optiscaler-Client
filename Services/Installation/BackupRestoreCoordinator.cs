@@ -20,7 +20,6 @@ using System.IO;
 using System.Linq;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -49,11 +48,14 @@ public interface IBackupRestoreCoordinator
 
 public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
     private readonly BackupStoreService _store;
 
-    public BackupRestoreCoordinator(BackupStoreService? store = null)
+    public BackupRestoreCoordinator(BackupStoreService? store = null, IDiagnosticSink? diagnostics = null)
     {
-        _store = store ?? new BackupStoreService();
+        _store = store ?? AppServices.Backups;
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
     }
 
     public InstallationManifest? LoadManifest(string storeKey) => _store.LoadManifest(storeKey);
@@ -90,7 +92,7 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
             catch (Exception ex)
             {
                 result.FailedPaths.Add(relativePath);
-                DebugWindow.Log($"[Install] Rollback could not delete '{relativePath}': {ex.Message}");
+                _diagnostics.Log($"[Install] Rollback could not delete '{relativePath}': {ex.Message}");
             }
         }
 
@@ -102,7 +104,7 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
             if (!InstallationManifestHelper.IsSafeRelativePath(record.RelativePath))
             {
                 result.FailedPaths.Add(record.RelativePath);
-                DebugWindow.Log($"[Install] Rollback refused unsafe path '{record.RelativePath}'.");
+                _diagnostics.Log($"[Install] Rollback refused unsafe path '{record.RelativePath}'.");
                 continue;
             }
 
@@ -113,7 +115,7 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
             else
             {
                 result.FailedPaths.Add(record.RelativePath);
-                DebugWindow.Log($"[Install] Rollback could not restore '{record.RelativePath}' from backup.");
+                _diagnostics.Log($"[Install] Rollback could not restore '{record.RelativePath}' from backup.");
             }
         }
 
@@ -134,7 +136,7 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
                 catch (Exception ex)
                 {
                     result.FailedPaths.Add(rel);
-                    DebugWindow.Log($"[Install] Rollback could not delete '{rel}': {ex.Message}");
+                    _diagnostics.Log($"[Install] Rollback could not delete '{rel}': {ex.Message}");
                 }
             }
         }
@@ -151,7 +153,7 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
                 else
                 {
                     result.FailedPaths.Add(rel);
-                    DebugWindow.Log($"[Install] Rollback could not restore '{rel}' from the legacy backup list.");
+                    _diagnostics.Log($"[Install] Rollback could not restore '{rel}' from the legacy backup list.");
                 }
             }
         }
@@ -165,7 +167,7 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
         var storeKey = context.StoreKey;
         var manifest = context.Manifest;
 
-        DebugWindow.Log($"[Install] Installation failed. Starting rollback. Error: {failure.Message}");
+        _diagnostics.Log($"[Install] Installation failed. Starting rollback. Error: {failure.Message}");
 
         manifest.OperationStatus = "failed";
         manifest.FinishedAtUtc = DateTime.UtcNow.ToString("O");
@@ -174,8 +176,8 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
         var backupFilesDir = GetFilesDir(storeKey);
         var rollbackSummary = RollbackFailedInstall(gameDir, backupFilesDir, manifest);
         var journalSummary = context.Journal.Rollback();
-        DebugWindow.Log($"[Install] Rollback completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}, Failed={rollbackSummary.FailedPaths.Count}");
-        DebugWindow.Log($"[Install] Transaction rollback completed. Restored={journalSummary.Restored}, Deleted={journalSummary.Deleted}, DirectoriesRemoved={journalSummary.DirectoriesRemoved}, Failed={journalSummary.FailedPaths.Count}");
+        _diagnostics.Log($"[Install] Rollback completed. Restored={rollbackSummary.Restored}, Deleted={rollbackSummary.Deleted}, Failed={rollbackSummary.FailedPaths.Count}");
+        _diagnostics.Log($"[Install] Transaction rollback completed. Restored={journalSummary.Restored}, Deleted={journalSummary.Deleted}, DirectoriesRemoved={journalSummary.DirectoriesRemoved}, Failed={journalSummary.FailedPaths.Count}");
 
         // An update must leave the previous committed installation fully usable.
         // For a new install, discard the transient external backup only when every original
@@ -183,13 +185,13 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
         if (context.PriorManifest != null)
         {
             SaveManifest(storeKey, context.PriorManifest);
-            DebugWindow.Log("[Install] Restored the previous committed installation manifest after failed update.");
+            _diagnostics.Log("[Install] Restored the previous committed installation manifest after failed update.");
         }
         else if (failure is OperationCanceledException)
         {
             // Cancellation is an intentional stop, not a completed restore: keep the backup as a
             // recovery copy even though the journal restored everything it could.
-            DebugWindow.Log("[Install] Backup store KEPT after cancellation.");
+            _diagnostics.Log("[Install] Backup store KEPT after cancellation.");
         }
         else if (RestoreSafety.CanDeleteBackup(rollbackSummary.FailedPaths) &&
                  RestoreSafety.CanDeleteBackup(journalSummary.FailedPaths))
@@ -198,7 +200,7 @@ public sealed class BackupRestoreCoordinator : IBackupRestoreCoordinator
         }
         else
         {
-            DebugWindow.Log($"[Install] Backup store KEPT after failed rollback: {string.Join(", ", rollbackSummary.FailedPaths.Concat(journalSummary.FailedPaths))}");
+            _diagnostics.Log($"[Install] Backup store KEPT after failed rollback: {string.Join(", ", rollbackSummary.FailedPaths.Concat(journalSummary.FailedPaths))}");
         }
     }
 }

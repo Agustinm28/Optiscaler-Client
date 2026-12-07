@@ -19,7 +19,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OptiscalerClient.Helpers;
-using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services.Installation;
 
@@ -47,14 +46,17 @@ public interface ITransactionJournal : IDisposable
 
 public class TransactionJournal : ITransactionJournal
 {
+    private readonly IDiagnosticSink _diagnostics = AppServices.Diagnostics;
+
     private readonly string _gameDir;
     private readonly string _stagingDir;
     private readonly Dictionary<string, JournaledFile> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, JournaledDirectory> _directories = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<string> _failedPaths = Array.Empty<string>();
 
-    public TransactionJournal(string gameDir)
+    public TransactionJournal(string gameDir, IDiagnosticSink? diagnostics = null)
     {
+        _diagnostics = diagnostics ?? AppServices.Diagnostics;
         _gameDir = Path.GetFullPath(gameDir)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         _stagingDir = Path.Combine(Path.GetTempPath(), "OptiscalerClient", "install-transactions", Guid.NewGuid().ToString("N"));
@@ -136,7 +138,7 @@ public class TransactionJournal : ITransactionJournal
             }));
 
         RestoreSafety.RollbackAll(fileActions, result,
-            (path, ex) => DebugWindow.Log($"[Install] Transaction rollback could not restore '{path}': {ex.Message}"));
+            (path, ex) => _diagnostics.Log($"[Install] Transaction rollback could not restore '{path}': {ex.Message}"));
 
         var directoryActions = _directories.Values
             .Where(x => !x.Existed)
@@ -165,7 +167,7 @@ public class TransactionJournal : ITransactionJournal
                 }));
 
         RestoreSafety.RollbackAll(directoryActions, result,
-            (path, ex) => DebugWindow.Log($"[Install] Transaction rollback could not remove directory '{path}': {ex.Message}"));
+            (path, ex) => _diagnostics.Log($"[Install] Transaction rollback could not remove directory '{path}': {ex.Message}"));
 
         _failedPaths = result.FailedPaths.ToList();
         return result;
@@ -180,7 +182,7 @@ public class TransactionJournal : ITransactionJournal
         }
         catch (Exception ex)
         {
-            DebugWindow.Log($"[Install] Could not remove temporary transaction data: {ex.Message}");
+            _diagnostics.Log($"[Install] Could not remove temporary transaction data: {ex.Message}");
         }
     }
 
