@@ -309,8 +309,8 @@ namespace OptiscalerClient.Views
             InitializeOsk();
             _scannerService = new GameScannerService();
             _persistenceService = new GamePersistenceService();
-            _componentService = new ComponentManagementService();
-            _metadataService = new GameMetadataService(_componentService);
+            _componentService = AppServices.Components;
+            _metadataService = new GameMetadataService(_componentService, AppServices.NetworkClientFactory, AppServices.Diagnostics);
             App.ChangeLanguage(_componentService.Config.Language);
             _gpuService = injectedGpuService ?? PlatformServiceFactory.CreateGpuDetectionService()!;
             _games = new ObservableCollection<Game>();
@@ -5792,7 +5792,7 @@ namespace OptiscalerClient.Views
                     return;
                 }
 
-                var installService = new GameInstallationService();
+                var installService = AppServices.Installations;
                 var bulkWindow = new BulkInstallWindow(_componentService, installService, _games.ToList(), owner: this);
                 await bulkWindow.ShowDialog<object>(this);
 
@@ -5993,7 +5993,7 @@ namespace OptiscalerClient.Views
                         // later Quick Install on this game then silently falls back to plain OptiScaler.
                         if (selectedGame.IsDlssNrOnAmdInstalled && selectedGame.InstalledDlssNrOnAmdMode == "daniel-and-opti")
                         {
-                            var danielGameDir = new GameInstallationService().DetermineInstallDirectory(selectedGame);
+                            var danielGameDir = AppServices.Installations.DetermineInstallDirectory(selectedGame);
                             if (danielGameDir != null)
                             {
                                 // AMD-NR-bridge first: it restores the OptiScaler.ini values it changed.
@@ -6009,7 +6009,7 @@ namespace OptiscalerClient.Views
                         }
 
                         // Uninstall OptiScaler directly without confirmation
-                        var installService = new GameInstallationService();
+                        var installService = AppServices.Installations;
                         var uninstallResult = installService.UninstallOptiScaler(selectedGame);
 
                         // Update game status
@@ -6043,7 +6043,7 @@ namespace OptiscalerClient.Views
                         // Standalone mod, no OptiScaler involved — mirrors
                         // ManageGameWindow.UninstallDanielModOnly (CmbSetupNr's "none" case / the
                         // dedicated "Uninstall mod" button there).
-                        var danielGameDir = new GameInstallationService().DetermineInstallDirectory(selectedGame);
+                        var danielGameDir = AppServices.Installations.DetermineInstallDirectory(selectedGame);
                         if (danielGameDir != null)
                         {
                             if (OperatingSystem.IsWindows())
@@ -6064,7 +6064,7 @@ namespace OptiscalerClient.Views
                     else
                     {
                         // Install OptiScaler
-                        var installService = new GameInstallationService();
+                        var installService = AppServices.Installations;
 
                         // Locked in first (before any dialog the mod step below might show) so a
                         // second click can't re-enter this same install while the first is paused on
@@ -6232,7 +6232,7 @@ namespace OptiscalerClient.Views
                         // isNightlyChannel is kept separately only for the Fakenvapi-bundling quirk
                         // of Nightly packages.
                         var isNightlyChannel = _componentService.IsNightlyOptiScalerVersion(versionToInstall);
-                        var fgConfigService = new FrameGenerationConfigurationService();
+                        var fgConfigService = AppServices.FrameGeneration;
                         var quickInstallGpu = GpuSelectionHelper.GetPreferredGpu(_gpuService, _componentService.Config.DefaultGpuId);
                         var installStreamline = selectedGame.FrameGenerationSettings != null &&
                             fgConfigService.RequiresStreamline(selectedGame.FrameGenerationSettings, fgConfigService.DetectCapabilities(selectedGame, quickInstallGpu), versionToInstall);
@@ -6440,7 +6440,7 @@ namespace OptiscalerClient.Views
                                 extrasDllPath = await _componentService.DownloadExtrasDllAsync(configuredExtras, extrasProgress);
 
                                 // Copy into game directory
-                                var installSvc = new GameInstallationService();
+                                var installSvc = AppServices.Installations;
                                 var gameDir = resolvedGameDir ?? installSvc.DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath;
                                 var destPath = System.IO.Path.Combine(gameDir, System.IO.Path.GetFileName(extrasDllPath));
                                 if (!File.Exists(extrasDllPath))
@@ -6514,7 +6514,7 @@ namespace OptiscalerClient.Views
 
                                 await Task.Run(() =>
                                 {
-                                    var installSvc = new GameInstallationService();
+                                    var installSvc = AppServices.Installations;
                                     var gameDir = resolvedGameDir ?? installSvc.DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath;
 
                                     installSvc.InstallAsiPlugin(gameDir, optiPatcherAsiPath);
@@ -6558,7 +6558,7 @@ namespace OptiscalerClient.Views
 
                                 await Task.Run(() =>
                                 {
-                                    var installSvc = new GameInstallationService();
+                                    var installSvc = AppServices.Installations;
                                     var gameDir = resolvedGameDir ?? installSvc.DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath;
                                     installSvc.InstallAsiPlugin(gameDir, xeFGUnlockAsiPath);
                                 });
@@ -6578,7 +6578,7 @@ namespace OptiscalerClient.Views
                         // ── Frame Generation / Upscaling Quality / Output Upscaler (respect configured defaults)
                         try
                         {
-                            var postInstallSvc = new GameInstallationService();
+                            var postInstallSvc = AppServices.Installations;
                             var postInstallGameDir = resolvedGameDir ?? postInstallSvc.DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath;
 
                             if (selectedGame.FrameGenerationSettings != null && selectedGame.FrameGenerationSettings.Route != FrameGenerationRoute.Disabled)
@@ -6614,7 +6614,7 @@ namespace OptiscalerClient.Views
                         {
                             try
                             {
-                                var bridgeGameDir = resolvedGameDir ?? new GameInstallationService().DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath;
+                                var bridgeGameDir = resolvedGameDir ?? AppServices.Installations.DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath;
                                 if (OperatingSystem.IsWindows())
                                     await new AmdNrBridgeService().EnsureAppliedAsync(selectedGame, bridgeGameDir);
                                 else
@@ -6662,7 +6662,7 @@ namespace OptiscalerClient.Views
                         await HideToastAfterAsync(1500);
 
                         await ConfirmDialog.VerifyIniAfterInstallAsync(this,
-                            resolvedGameDir ?? new GameInstallationService().DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath);
+                            resolvedGameDir ?? AppServices.Installations.DetermineInstallDirectory(selectedGame) ?? selectedGame.InstallPath);
                     }
                 }
                 catch (Exception ex)
