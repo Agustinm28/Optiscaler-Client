@@ -19,6 +19,7 @@ namespace OptiscalerClient.Views;
 
 public partial class BulkInstallWindow : Window, IGamepadInputHost
 {
+    private readonly IPlatformCapabilities _platform = PlatformServiceFactory.CreatePlatformCapabilities();
     private readonly ComponentManagementService _componentService;
     private readonly GameInstallationService _installService;
     private readonly IGpuDetectionService? _gpuService;
@@ -52,7 +53,7 @@ public partial class BulkInstallWindow : Window, IGamepadInputHost
     };
     private bool _isUpdatingUpscalingQuality;
     private bool _qualityCustomHandledForOpen;
-    private readonly DlssNrOnAmdService _dlssNrService = new();
+    private readonly DlssNrOnAmdService _dlssNrService = AppViewServices.CreateDlssNrService();
     /// <summary>Per-game FG capabilities are a full recursive scan of the game folder, so scanning
     /// every installable game on each Frame Generation click cost seconds. Computed once (in the
     /// background right after the window opens) and reused.</summary>

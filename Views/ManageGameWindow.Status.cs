@@ -198,8 +198,8 @@ namespace OptiscalerClient.Views
             // locked. Negated flag runs on every pass so it also restores everything once neither
             // pending nor installed anymore (e.g. right after uninstalling).
             // Windows only: on Linux the mod runs alongside OptiScaler, so nothing is locked.
-            bool danielModOnlyInstalled = OperatingSystem.IsWindows() && _game.IsDlssNrOnAmdInstalled && _game.InstalledDlssNrOnAmdMode == "daniel-only";
-            bool danielOnlyPending = OperatingSystem.IsWindows() && !danielModOnlyInstalled && _game.PendingDlssNrOnAmdMode == "daniel-only";
+            bool danielModOnlyInstalled = _platform.IsWindows() && _game.IsDlssNrOnAmdInstalled && _game.InstalledDlssNrOnAmdMode == "daniel-only";
+            bool danielOnlyPending = _platform.IsWindows() && !danielModOnlyInstalled && _game.PendingDlssNrOnAmdMode == "daniel-only";
             SetInstallOptionsEnabled(!(danielModOnlyInstalled || danielOnlyPending));
 
             if (danielOnlyPending)

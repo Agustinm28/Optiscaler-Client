@@ -69,6 +69,7 @@ namespace OptiscalerClient.Views
         void IGamepadInputHost.SuspendInput() => SuspendGamepadInput();
         void IGamepadInputHost.ResumeInput() => ResumeGamepadInput();
 
+        private readonly IPlatformCapabilities _platform = PlatformServiceFactory.CreatePlatformCapabilities();
         private readonly Game _game;
         private readonly IGpuDetectionService? _gpuService;
         private Window? _ownerWindow;
@@ -86,7 +87,7 @@ namespace OptiscalerClient.Views
         private Fsr4DllVariant _extrasVariant = Fsr4DllVariant.Int8;
         private bool _extrasTabInitialized;
         private ComponentManagementService? _cachedComponentService;
-        private readonly DlssNrOnAmdService _dlssNrService = new();
+        private readonly DlssNrOnAmdService _dlssNrService = AppViewServices.CreateDlssNrService();
         private readonly DlssNrLinuxWrapperService _dlssNrLinuxWrapperService = new();
 
         private readonly AmdNrBridgeService _amdNrBridgeService = new();
@@ -369,7 +370,7 @@ namespace OptiscalerClient.Views
                  Directory.Exists(System.IO.Path.Combine(gameDir, "reshade-shaders"))))
                 return true;
 
-            if (!OperatingSystem.IsWindows())
+            if (!PlatformServiceFactory.CreatePlatformCapabilities().IsWindows())
             {
                 var altPath = Environment.GetEnvironmentVariable("MAIN_PATH");
                 if (string.IsNullOrWhiteSpace(altPath))

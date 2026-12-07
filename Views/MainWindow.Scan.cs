@@ -747,8 +747,8 @@ namespace OptiscalerClient.Views
                 {
                     // AMD-NR-bridge first: it restores the OptiScaler.ini values it changed.
                     AmdNrBridgeService.RemoveFromGame(selectedGame, danielGameDir);
-                    if (OperatingSystem.IsWindows())
-                        new DlssNrOnAmdService().RestoreFromManifest(danielGameDir);
+                    if (_platform.IsWindows())
+                        AppViewServices.CreateDlssNrService().RestoreFromManifest(danielGameDir);
                     else if (!await LinuxNrInstallHelper.UninstallAsync(this, selectedGame, danielGameDir))
                         return false; // the fork refused — nothing was removed, error already shown
                 }
@@ -798,8 +798,8 @@ namespace OptiscalerClient.Views
             var danielGameDir = AppServices.Installations.DetermineInstallDirectory(selectedGame);
             if (danielGameDir != null)
             {
-                if (OperatingSystem.IsWindows())
-                    new DlssNrOnAmdService().RestoreFromManifest(danielGameDir);
+                if (_platform.IsWindows())
+                    AppViewServices.CreateDlssNrService().RestoreFromManifest(danielGameDir);
                 else if (!await LinuxNrInstallHelper.UninstallAsync(this, selectedGame, danielGameDir))
                     return false; // the fork refused — nothing was removed, error already shown
             }
@@ -846,7 +846,7 @@ namespace OptiscalerClient.Views
                 !string.IsNullOrEmpty(dlssNrDefaultMode) && dlssNrDefaultMode != "none" &&
                 AmdNrBridgeService.IsModeOffered(dlssNrDefaultMode))
             {
-                var dlssNrResult = await new DlssNrOnAmdService()
+                var dlssNrResult = await AppViewServices.CreateDlssNrService()
                     .InstallForQuickPathAsync(this, selectedGame, dlssNrDefaultMode, _componentService);
 
                 if (dlssNrDefaultMode == "daniel-only")
@@ -865,7 +865,7 @@ namespace OptiscalerClient.Views
                     }
                     else if (dlssNrResult == DlssNrOnAmdService.QuickPathResult.Success)
                     {
-                        if (!OperatingSystem.IsWindows())
+                        if (!_platform.IsWindows())
                             await LinuxNrInstallHelper.ApplyLaunchOptionsAsync(this, selectedGame);
                         RefreshGameLists();
                         _persistenceService.SaveGames(_games);
@@ -880,7 +880,7 @@ namespace OptiscalerClient.Views
             }
 
             // Linux: a game that already had the mod gets OptiScaler next to it the same way.
-            if (!OperatingSystem.IsWindows() && selectedGame.IsDlssNrOnAmdInstalled)
+            if (!_platform.IsWindows() && selectedGame.IsDlssNrOnAmdInstalled)
                 modeBBridge = true;
 
             return (true, modeBBridge);

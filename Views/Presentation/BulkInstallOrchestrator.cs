@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Services;
+using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Views.Presentation;
 
@@ -39,11 +40,16 @@ public interface IBulkInstallHost
 public sealed class BulkInstallOrchestrator
 {
     private readonly IBulkInstallHost Host;
+    private readonly IPlatformCapabilities _platform;
 
-    public BulkInstallOrchestrator(IBulkInstallHost host)
+    public BulkInstallOrchestrator(IBulkInstallHost host, IPlatformCapabilities? platform = null)
     {
         Host = host ?? throw new ArgumentNullException(nameof(host));
+        _platform = platform ?? PlatformServiceFactory.CreatePlatformCapabilities();
     }
+
+    /// <summary>The capability instance driving this orchestrator's platform branches.</summary>
+    public IPlatformCapabilities Platform => _platform;
 
     public async Task RunAsync(IProgress<BulkProgress>? progress = null)
     {
@@ -450,7 +456,7 @@ public sealed class BulkInstallOrchestrator
             }
 
             // Linux: a game that already had the mod gets OptiScaler next to it the same way.
-            if (!OperatingSystem.IsWindows() && gameItem.Game.IsDlssNrOnAmdInstalled)
+            if (!_platform.IsWindows() && gameItem.Game.IsDlssNrOnAmdInstalled)
             {
                 s.bridgeForGame = true;
                 s.injectionMethodForGame = "dxgi.dll";
@@ -744,7 +750,7 @@ public sealed class BulkInstallOrchestrator
             {
                 try
                 {
-                    if (OperatingSystem.IsWindows())
+                    if (_platform.IsWindows())
                         await new AmdNrBridgeService().EnsureAppliedAsync(gameItem.Game, s.verifyDir);
                     else
                         // Linux: no bridge — OptiScaler's ini values + Steam launch options.

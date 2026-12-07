@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Services;
+using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Views.Presentation;
 
@@ -19,11 +20,16 @@ namespace OptiscalerClient.Views.Presentation;
 public sealed class ManageGamePresenter
 {
     private readonly IManageGameHost Host;
+    private readonly IPlatformCapabilities _platform;
 
-    public ManageGamePresenter(IManageGameHost host)
+    public ManageGamePresenter(IManageGameHost host, IPlatformCapabilities? platform = null)
     {
         Host = host ?? throw new ArgumentNullException(nameof(host));
+        _platform = platform ?? PlatformServiceFactory.CreatePlatformCapabilities();
     }
+
+    /// <summary>The capability instance driving this presenter's platform branches.</summary>
+    public IPlatformCapabilities Platform => _platform;
 
     public bool IsRunning { get; private set; }
 
@@ -56,7 +62,7 @@ public sealed class ManageGamePresenter
                 if (!danielFreshThisRun || moddedInstallSucceeded || danielFreshGameDir == null) return;
                 try
                 {
-                    if (OperatingSystem.IsWindows())
+                    if (_platform.IsWindows())
                         Host.DlssNr.RestoreFromManifest(danielFreshGameDir);
                     else
                         await Host.UninstallLinuxForkAsync(danielFreshGameDir);
@@ -83,7 +89,7 @@ public sealed class ManageGamePresenter
             // which targets the wrapper Custom version already auto-selected when Setup NR was saved.
             // Linux has no mode selector: the mod goes in on its own when OptiScaler is set to
             // "None", and together with the selected OptiScaler version otherwise.
-            if (!OperatingSystem.IsWindows() && !string.IsNullOrEmpty(Host.Game.PendingDlssNrOnAmdMode))
+            if (!_platform.IsWindows() && !string.IsNullOrEmpty(Host.Game.PendingDlssNrOnAmdMode))
                 Host.Game.PendingDlssNrOnAmdMode = Host.IsOptiScalerNoneSelected() ? "daniel-only" : AmdNrBridgeService.BridgeMode;
 
             if (!string.IsNullOrEmpty(Host.Game.PendingDlssNrOnAmdMode))
@@ -98,7 +104,7 @@ public sealed class ManageGamePresenter
                 // run per-game every time regardless — it generates a per-game launch.sh script, so
                 // there is nothing game-invariant to reuse the way there is for danielblnc's own exe.
                 var cachedModeBGameDir = isModeB ? Host.ResolveDanielModGameDir() : null;
-                if (OperatingSystem.IsWindows() && isModeB && cachedModeBGameDir != null && Host.DlssNr.IsModeBOutputCached())
+                if (_platform.IsWindows() && isModeB && cachedModeBGameDir != null && Host.DlssNr.IsModeBOutputCached())
                 {
                     // Outside Host.Owner method's own try/catch (that one only wraps the shared OptiScaler
                     // install further below) — a locked target file (e.g. the game is currently
@@ -118,7 +124,7 @@ public sealed class ManageGamePresenter
                         danielSucceeded = false;
                     }
                 }
-                else if (!OperatingSystem.IsWindows())
+                else if (!_platform.IsWindows())
                 {
                     // danielblnc's own installer is a native Windows .exe whose HIP-based GPU check
                     // can never pass under Wine (see context/dlssnr-on-amd-linux-setup.md) — on Linux,
@@ -148,7 +154,7 @@ public sealed class ManageGamePresenter
 
                 // Re-derive the lock from whatever's left instead of assuming success unlocked things
                 // (both paths above clear PendingDlssNrOnAmdMode on success, either outcome).
-                Host.SetOptiScalerControlsLocked(OperatingSystem.IsWindows() && Host.Game.PendingDlssNrOnAmdMode == "daniel-only");
+                Host.SetOptiScalerControlsLocked(_platform.IsWindows() && Host.Game.PendingDlssNrOnAmdMode == "daniel-only");
                 if (!danielSucceeded) return;
 
                 if (!isModeB)
@@ -176,7 +182,7 @@ public sealed class ManageGamePresenter
                         // DownloadAndStageDanielModAsync/DlssNrOnAmdWizardWindow), so re-resolving it
                         // here matches exactly. On Linux, linuxModeBGameDir is the fork's own resolved
                         // folder for Host.Owner run (auto or manually picked).
-                        var modGameDirForExtras = !OperatingSystem.IsWindows() ? linuxModeBGameDir : Host.ResolveDanielModGameDir();
+                        var modGameDirForExtras = !_platform.IsWindows() ? linuxModeBGameDir : Host.ResolveDanielModGameDir();
                         await Host.ExecuteDllSwapAsync(isManualMode, selectedExtrasTagDanielOnly, modGameDirForExtras);
                     }
 
@@ -184,7 +190,7 @@ public sealed class ManageGamePresenter
                     // B below), so Host.Owner is the one place to hand the user guentra's launch command —
                     // it needs no WINEDLLOVERRIDES of its own (the fork's own launch.sh already
                     // sets everything its DLLs need internally).
-                    if (!OperatingSystem.IsWindows() && !string.IsNullOrEmpty(Host.Game.DlssNrLinuxWrapperLaunchCommand))
+                    if (!_platform.IsWindows() && !string.IsNullOrEmpty(Host.Game.DlssNrLinuxWrapperLaunchCommand))
                         await LinuxNrInstallHelper.ApplyLaunchOptionsAsync(Host.Owner, Host.Game);
                     return;
                 }
@@ -194,19 +200,19 @@ public sealed class ManageGamePresenter
                 // the fork's own resolved folder (linuxModeBGameDir), not the always-auto-detected
                 // cachedModeBGameDir — the two can differ under Manual Install.
                 danielFreshThisRun = true;
-                danielFreshGameDir = !OperatingSystem.IsWindows() ? linuxModeBGameDir : cachedModeBGameDir;
+                danielFreshGameDir = !_platform.IsWindows() ? linuxModeBGameDir : cachedModeBGameDir;
 
                 // Mode B: the mod is in place — make sure AMD-NR-bridge is downloaded before falling
                 // through to the normal OptiScaler install below (whatever channel/version is picked in
                 // CmbOptiVersion); it is applied right after that install. Windows only: on Linux the
                 // fork runs alongside OptiScaler without it (see AmdNrBridgeService.LinuxModSettings).
-                if (OperatingSystem.IsWindows() && !await Host.PrepareAmdNrBridgeVersionAsync())
+                if (_platform.IsWindows() && !await Host.PrepareAmdNrBridgeVersionAsync())
                 {
                     await RollbackFreshDanielModIfNeeded();
                     return;
                 }
             }
-            else if (Host.Game.InstalledDlssNrOnAmdMode == AmdNrBridgeService.BridgeMode && OperatingSystem.IsWindows())
+            else if (Host.Game.InstalledDlssNrOnAmdMode == AmdNrBridgeService.BridgeMode && _platform.IsWindows())
             {
                 // Reinstall/update of an existing "Mod + OptiScaler" game — also how a legacy install
                 // made with the discontinued MatheusGViana wrapper migrates: the new OptiScaler build
@@ -568,7 +574,7 @@ public sealed class ManageGamePresenter
                     injectionMethod = "dxgi.dll";
                 }
                 // On Linux the fork itself takes version.dll, d3d12.dll and d3d12core.dll.
-                if (!OperatingSystem.IsWindows() && Host.Game.IsDlssNrOnAmdInstalled &&
+                if (!_platform.IsWindows() && Host.Game.IsDlssNrOnAmdInstalled &&
                     new[] { "version.dll", "d3d12.dll", "d3d12core.dll", "amdhip64_7.dll" }.Contains(injectionMethod, StringComparer.OrdinalIgnoreCase))
                 {
                     DebugWindow.Log($"[SetupNr] {injectionMethod} is used by the Linux NR fork — installing OptiScaler as dxgi.dll instead.");
@@ -1181,7 +1187,7 @@ public sealed class ManageGamePresenter
                 // Linux with the NR mod installed: OptiScaler now runs alongside it, so the game's
                 // Steam launch options get the swapchain-queue variable and a native override for
                 // OptiScaler's proxy DLL in front of the fork's wrapper (the rest is kept).
-                if (!OperatingSystem.IsWindows() && Host.Game.IsDlssNrOnAmdInstalled &&
+                if (!_platform.IsWindows() && Host.Game.IsDlssNrOnAmdInstalled &&
                     !string.IsNullOrEmpty(Host.Game.DlssNrLinuxWrapperLaunchCommand))
                 {
                     await LinuxNrInstallHelper.ApplyLaunchOptionsAsync(Host.Owner, Host.Game, injectionMethod);

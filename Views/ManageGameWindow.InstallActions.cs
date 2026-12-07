@@ -80,8 +80,8 @@ namespace OptiscalerClient.Views
             // entirely then), and would otherwise wrongly grey out or relabel the two Setup NR install
             // buttons. Defer to UpdateStatus's daniel-only block for their content/visibility instead.
             // Windows only: on Linux the mod runs alongside OptiScaler, so nothing is locked.
-            bool danielModOnlyInstalled = OperatingSystem.IsWindows() && _game.IsDlssNrOnAmdInstalled && _game.InstalledDlssNrOnAmdMode == "daniel-only";
-            bool danielOnlyPending = OperatingSystem.IsWindows() && !danielModOnlyInstalled && _game.PendingDlssNrOnAmdMode == "daniel-only";
+            bool danielModOnlyInstalled = _platform.IsWindows() && _game.IsDlssNrOnAmdInstalled && _game.InstalledDlssNrOnAmdMode == "daniel-only";
+            bool danielOnlyPending = _platform.IsWindows() && !danielModOnlyInstalled && _game.PendingDlssNrOnAmdMode == "daniel-only";
             if (danielModOnlyInstalled || danielOnlyPending) return;
 
             var cmbOptiVersion = this.FindControl<ComboBox>("CmbOptiVersion");
@@ -104,7 +104,7 @@ namespace OptiscalerClient.Views
             // The NR mod is a third thing to install (Experimental Features only): on Linux, with
             // OptiScaler at "None" it goes in on its own, with or without an FSR 4 Swap.
             bool modSelected = AppServices.Components.Config.ShowExperimentalFeatures &&
-                !OperatingSystem.IsWindows() && !string.IsNullOrEmpty(_game.PendingDlssNrOnAmdMode);
+                !_platform.IsWindows() && !string.IsNullOrEmpty(_game.PendingDlssNrOnAmdMode);
             // DLSS FG for RTX 20/30 (Experimental, Windows) is the same kind of third thing: with
             // OptiScaler and FSR 4 Swap at "None" it goes in on its own.
             bool dlssgSm86Pending = HasDlssgSm86PendingInstall();
@@ -367,8 +367,8 @@ namespace OptiscalerClient.Views
             // and re-split the collapsed button back into Auto/Manual. Bail out here instead so every
             // caller defers to UpdateStatus's daniel-only handling regardless of call order.
             // Windows only: on Linux the mod runs alongside OptiScaler, so nothing is locked.
-            bool danielModOnlyInstalled = OperatingSystem.IsWindows() && _game.IsDlssNrOnAmdInstalled && _game.InstalledDlssNrOnAmdMode == "daniel-only";
-            bool danielOnlyPending = OperatingSystem.IsWindows() && !danielModOnlyInstalled && _game.PendingDlssNrOnAmdMode == "daniel-only";
+            bool danielModOnlyInstalled = _platform.IsWindows() && _game.IsDlssNrOnAmdInstalled && _game.InstalledDlssNrOnAmdMode == "daniel-only";
+            bool danielOnlyPending = _platform.IsWindows() && !danielModOnlyInstalled && _game.PendingDlssNrOnAmdMode == "daniel-only";
             if (danielModOnlyInstalled || danielOnlyPending) return;
 
             var btnInstall = this.FindControl<Button>("BtnInstall");

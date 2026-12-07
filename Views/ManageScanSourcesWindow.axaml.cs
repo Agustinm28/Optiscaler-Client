@@ -18,6 +18,7 @@ namespace OptiscalerClient.Views
 {
     public partial class ManageScanSourcesWindow : DialogWindowBase, IGamepadInputHost
     {
+        private readonly IPlatformCapabilities _platform = PlatformServiceFactory.CreatePlatformCapabilities();
         private readonly ComponentManagementService _componentService;
         private readonly List<string> _customFolders = new();
         private GamepadDialogNavigationHelper? _gamepadHelper;
@@ -115,7 +116,7 @@ namespace OptiscalerClient.Views
 
             SetFilterMode(config.UpscalerFilter);
 
-            var isWindows = OperatingSystem.IsWindows();
+            var isWindows = _platform.IsWindows();
             var gridEpic = this.FindControl<Border>("GridEpic");
             var gridGOG = this.FindControl<Border>("GridGOG");
             var gridXbox = this.FindControl<Border>("GridXbox");
