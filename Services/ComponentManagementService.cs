@@ -727,22 +727,8 @@ namespace OptiscalerClient.Services
         // that need the same exponential-backoff retry behavior) — imported via the
         // `using static OptiscalerClient.Helpers.HttpRetryHelper;` at the top of this file.
 
-        /// <summary>
-        /// Validates that an archive entry path stays inside <paramref name="destinationDir"/>
-        /// (path traversal prevention). Returns the safe full destination path.
-        /// </summary>
-        private static string SafeDestinationPath(string destinationDir, string entryPath)
-        {
-            if (string.IsNullOrEmpty(entryPath))
-                throw new InvalidOperationException("Archive entry has an empty path.");
-            var fullDest = Path.GetFullPath(Path.Combine(destinationDir, entryPath));
-            var root = Path.GetFullPath(destinationDir);
-            if (!fullDest.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(fullDest, root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException(
-                    $"Archive entry '{entryPath}' would extract outside destination directory.");
-            return fullDest;
-        }
+        // Archive-entry path traversal is guarded centrally by SafeArchivePath.Resolve (Helpers/),
+        // which is also unit tested; all extraction call sites below go through it.
 
         /// <summary>
         /// Streams a file from <paramref name="url"/> directly to <paramref name="destPath"/> using
@@ -1301,7 +1287,7 @@ namespace OptiscalerClient.Services
                         bool isCustomAmdxc64 = string.Equals(entryFileName, Fsr4Int8DllHelper.CustomRdna2FileName, StringComparison.OrdinalIgnoreCase);
                         if (!isMainDll && !isCustomAmdxc64) continue;
 
-                        var dest = SafeDestinationPath(extractDir, entryFileName);
+                        var dest = SafeArchivePath.Resolve(extractDir, entryFileName);
                         using var entryStream = entry.OpenEntryStream();
                         using var outStream = File.Create(dest);
                         entryStream.CopyTo(outStream, 81920);
@@ -1430,7 +1416,7 @@ namespace OptiscalerClient.Services
                         bool isCustomAmdxc64 = string.Equals(entryFileName, Fsr4Int8DllHelper.CustomRdna2FileName, StringComparison.OrdinalIgnoreCase);
                         if (!isMainDll && !isCustomAmdxc64) continue;
 
-                        var dest = SafeDestinationPath(extractDir, entryFileName);
+                        var dest = SafeArchivePath.Resolve(extractDir, entryFileName);
                         using var entryStream = entry.OpenEntryStream();
                         using var outStream = File.Create(dest);
                         entryStream.CopyTo(outStream, 81920);
@@ -2540,7 +2526,7 @@ namespace OptiscalerClient.Services
                     using var archive = ArchiveFactory.OpenArchive(tempFile);
                     foreach (var entry in archive.Entries.Where(e => !e.IsDirectory))
                     {
-                        var destPath = SafeDestinationPath(cacheDir, entry.Key ?? string.Empty);
+                        var destPath = SafeArchivePath.Resolve(cacheDir, entry.Key ?? string.Empty);
                         var destDir = Path.GetDirectoryName(destPath);
                         if (destDir != null && !Directory.Exists(destDir))
                             Directory.CreateDirectory(destDir);
@@ -2994,7 +2980,7 @@ namespace OptiscalerClient.Services
                         bool isIni = string.Equals(entryFileName, "XeFGUnlock.ini", StringComparison.OrdinalIgnoreCase);
                         if (!isAsi && !isIni) continue;
 
-                        var dest = SafeDestinationPath(cacheDir, entryFileName);
+                        var dest = SafeArchivePath.Resolve(cacheDir, entryFileName);
                         using var entryStream = entry.OpenEntryStream();
                         using var outStream = File.Create(dest);
                         entryStream.CopyTo(outStream, 81920);
@@ -3234,7 +3220,7 @@ namespace OptiscalerClient.Services
                         var entries = archive.Entries.Where(e => !e.IsDirectory).ToList();
                         foreach (var entry in entries)
                         {
-                            var destPath = SafeDestinationPath(extractPath, entry.Key ?? string.Empty);
+                            var destPath = SafeArchivePath.Resolve(extractPath, entry.Key ?? string.Empty);
                             var destDir = Path.GetDirectoryName(destPath);
                             if (destDir != null && !Directory.Exists(destDir))
                                 Directory.CreateDirectory(destDir);
@@ -3473,7 +3459,7 @@ namespace OptiscalerClient.Services
                 if (!TryGetStreamlineRuntimeRelativePath(entry.Key, out var relativePath))
                     continue;
 
-                var destinationPath = SafeDestinationPath(destinationDir, relativePath);
+                var destinationPath = SafeArchivePath.Resolve(destinationDir, relativePath);
                 var destinationDirectory = Path.GetDirectoryName(destinationPath);
                 if (!string.IsNullOrEmpty(destinationDirectory))
                     Directory.CreateDirectory(destinationDirectory);
@@ -3647,7 +3633,7 @@ namespace OptiscalerClient.Services
                         using var archive = ArchiveFactory.OpenArchive(tempZip);
                         foreach (var entry in archive.Entries.Where(e => !e.IsDirectory))
                         {
-                            var destPath = SafeDestinationPath(extractPath, entry.Key ?? string.Empty);
+                            var destPath = SafeArchivePath.Resolve(extractPath, entry.Key ?? string.Empty);
                             var destDir = Path.GetDirectoryName(destPath);
                             if (destDir != null && !Directory.Exists(destDir))
                                 Directory.CreateDirectory(destDir);

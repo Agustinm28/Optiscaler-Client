@@ -1588,7 +1588,10 @@ namespace OptiscalerClient.Services
                 postInstallHash: ComputeSha256(destPath));
         }
 
-        public sealed record UninstallResult(bool UsedLegacyFallback, IReadOnlyList<string> RemainingSensitiveFiles);
+        public sealed record UninstallResult(
+            bool UsedLegacyFallback,
+            IReadOnlyList<string> RemainingSensitiveFiles,
+            IReadOnlyList<string>? FailedRestores = null);
 
         /// <summary>Deletes a file, retrying briefly on a sharing violation. The game process can still
         /// hold a handle on its own injection proxy (dxgi.dll) or dlss-enabler-headless.dll for a moment
@@ -1647,6 +1650,9 @@ namespace OptiscalerClient.Services
             string? storeKey = null; // slug key for backup store (= game.InstallPath for new installs)
             InstallationManifest? manifest = null;
             bool usingExternalStore = false;
+            // Restores that failed must keep their backup on disk — it is the only copy of the
+            // game's original file. Shared with the cleanup phase at the end of this method.
+            var failedRestores = new List<string>();
 
             // Priority 1: Try to resolve gameDir from external backup store.
             var candidateDirs = new List<string>();
@@ -1821,40 +1827,41 @@ namespace OptiscalerClient.Services
 
                 // Step 2: Restore overwritten files from backup (external store or legacy folder).
                 // If v2 tracking is unavailable, fall back to legacy BackedUpFiles list.
+                // A failed restore is recorded: the backup is the only copy of the original file,
+                // so it must be kept on disk instead of being deleted as part of "successful" cleanup.
                 if (manifest.FilesOverwritten.Count > 0)
                 {
+                    var overwrittenByPath = new Dictionary<string, ManifestFileRecord>(StringComparer.OrdinalIgnoreCase);
                     foreach (var overwritten in manifest.FilesOverwritten)
+                        overwrittenByPath[overwritten.RelativePath] = overwritten;
+
+                    failedRestores.AddRange(RestoreSafety.RestoreAll(overwrittenByPath.Keys, relativePath =>
                     {
-                        try
-                        {
-                            if (!_backupStore.RestoreFile(storeKey ?? gameDir, gameDir, overwritten.RelativePath, overwritten.BackupRelativePath))
-                            {
-                                // Fallback: try legacy in-folder backup
-                                var legacyBackupPath = Path.Combine(legacyBackupDir,
-                                    overwritten.BackupRelativePath ?? overwritten.RelativePath);
-                                if (File.Exists(legacyBackupPath))
-                                    File.Copy(legacyBackupPath, Path.Combine(gameDir, overwritten.RelativePath), overwrite: true);
-                            }
-                        }
-                        catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to restore '{overwritten.RelativePath}': {ex.Message}"); }
-                    }
+                        var overwritten = overwrittenByPath[relativePath];
+                        if (_backupStore.RestoreFile(storeKey ?? gameDir, gameDir, relativePath, overwritten.BackupRelativePath))
+                            return true;
+
+                        // Fallback: try legacy in-folder backup
+                        var legacyBackupPath = Path.Combine(legacyBackupDir,
+                            overwritten.BackupRelativePath ?? relativePath);
+                        if (!File.Exists(legacyBackupPath)) return false;
+                        File.Copy(legacyBackupPath, Path.Combine(gameDir, relativePath), overwrite: true);
+                        return true;
+                    }));
                 }
                 else
                 {
-                    foreach (var backedUpFile in manifest.BackedUpFiles)
+                    failedRestores.AddRange(RestoreSafety.RestoreAll(manifest.BackedUpFiles, relativePath =>
                     {
-                        try
-                        {
-                            if (!_backupStore.RestoreFile(storeKey ?? gameDir, gameDir, backedUpFile))
-                            {
-                                // Fallback: try legacy in-folder backup
-                                var legacyBackupPath = Path.Combine(legacyBackupDir, backedUpFile);
-                                if (File.Exists(legacyBackupPath))
-                                    File.Copy(legacyBackupPath, Path.Combine(gameDir, backedUpFile), overwrite: true);
-                            }
-                        }
-                        catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to restore backup '{backedUpFile}': {ex.Message}"); }
-                    }
+                        if (_backupStore.RestoreFile(storeKey ?? gameDir, gameDir, relativePath))
+                            return true;
+
+                        // Fallback: try legacy in-folder backup
+                        var legacyBackupPath = Path.Combine(legacyBackupDir, relativePath);
+                        if (!File.Exists(legacyBackupPath)) return false;
+                        File.Copy(legacyBackupPath, Path.Combine(gameDir, relativePath), overwrite: true);
+                        return true;
+                    }));
                 }
 
                 // Step 3: Remove installed (now-empty) subdirectories, deepest first
@@ -1904,20 +1911,29 @@ namespace OptiscalerClient.Services
                     {
                         foreach (var backupFile in Directory.GetFiles(innerLegacyBackupDir, "*.*", SearchOption.AllDirectories))
                         {
+                            var relativePath = Path.GetRelativePath(innerLegacyBackupDir, backupFile);
                             try
                             {
-                                var relativePath = Path.GetRelativePath(innerLegacyBackupDir, backupFile);
                                 if (relativePath.Equals(ManifestFileName, StringComparison.OrdinalIgnoreCase))
                                     continue;
 
                                 var destPath = Path.Combine(dir, relativePath);
                                 File.Copy(backupFile, destPath, overwrite: true);
                             }
-                            catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to restore legacy backup file: {ex.Message}"); }
+                            catch (Exception ex)
+                            {
+                                failedRestores.Add(relativePath);
+                                DebugWindow.Log($"[Uninstall] Failed to restore legacy backup file: {ex.Message}");
+                            }
                         }
 
-                        try { DeleteDirectoryWithRetry(innerLegacyBackupDir, true); }
-                        catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to delete legacy backup dir: {ex.Message}"); }
+                        if (!RestoreSafety.CanDeleteBackup(failedRestores))
+                            DebugWindow.Log("[Uninstall] Legacy backup folder kept because at least one original file could not be restored.");
+                        else
+                        {
+                            try { DeleteDirectoryWithRetry(innerLegacyBackupDir, true); }
+                            catch (Exception ex) { DebugWindow.Log($"[Uninstall] Failed to delete legacy backup dir: {ex.Message}"); }
+                        }
                     }
                 }
 
@@ -1973,12 +1989,17 @@ namespace OptiscalerClient.Services
             }
             catch (Exception ex) { DebugWindow.Log($"[Uninstall] Could not delete runtime file 'dlss-enabler.log': {ex.Message}"); }
 
-            // Remove external backup store entry
-            _backupStore.DeleteBackup(storeKey ?? gameDir);
+            // Remove external backup store entry ONLY when every original was restored. A
+            // locked/corrupt backup would otherwise be destroyed while the game is left with
+            // OptiScaler's DLL in place, making the installation unrecoverable.
+            if (RestoreSafety.CanDeleteBackup(failedRestores))
+                _backupStore.DeleteBackup(storeKey ?? gameDir);
+            else
+                DebugWindow.Log($"[Uninstall] Backup store KEPT: {failedRestores.Count} original file(s) could not be restored: {string.Join(", ", failedRestores)}");
 
             // Remove legacy OptiScalerBackup/ folder if it still exists
             // (first uninstall after migration from v1.0.4, or if migration was skipped)
-            if (Directory.Exists(legacyBackupDir))
+            if (RestoreSafety.CanDeleteBackup(failedRestores) && Directory.Exists(legacyBackupDir))
             {
                 try { DeleteDirectoryWithRetry(legacyBackupDir, true); }
                 catch (Exception ex) { DebugWindow.Log($"[Uninstall] Could not remove legacy backup directory: {ex.Message}"); }
@@ -2016,7 +2037,7 @@ namespace OptiscalerClient.Services
                 .Where(f => !knownRestoredFiles.Contains(f) && File.Exists(Path.Combine(gameDir, f)))
                 .ToList();
 
-            return new UninstallResult(usedLegacyFallback, remainingSensitive);
+            return new UninstallResult(usedLegacyFallback, remainingSensitive, failedRestores);
         }
 
         public bool RecoverIncompleteInstallIfNeeded(string installRoot)

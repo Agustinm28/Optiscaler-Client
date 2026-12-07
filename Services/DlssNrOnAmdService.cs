@@ -395,19 +395,7 @@ namespace OptiscalerClient.Services
         /// <summary>Parses a "SHA256SUMS.txt"-style checksums file (one "&lt;hash&gt; *&lt;filename&gt;"
         /// or "&lt;hash&gt;  &lt;filename&gt;" line per file) for the hash matching the given asset name.</summary>
         private static string? ExtractSha256For(string? checksumsText, string assetName)
-        {
-            if (string.IsNullOrEmpty(checksumsText)) return null;
-            foreach (var line in checksumsText.Split('\n'))
-            {
-                var trimmed = line.Trim();
-                if (trimmed.Length == 0) continue;
-                var parts = trimmed.Split(new[] { ' ', '*' }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 2) continue;
-                if (parts[^1].EndsWith(assetName, StringComparison.OrdinalIgnoreCase))
-                    return parts[0];
-            }
-            return null;
-        }
+            => ChecksumFileParser.FindSha256(checksumsText, assetName);
 
         /// <summary>Fetches the SHA256 for one specific release's .exe asset by re-querying that single
         /// tag — only called at download time, for the one version actually being installed, since

@@ -64,7 +64,10 @@ public sealed class FrameGenerationConfigurationService : IFrameGenerationConfig
         bool dx12 = files.Contains("d3d12.dll") || files.Contains("d3d12core.dll") ||
                     !string.IsNullOrEmpty(game.DlssFrameGenVersion) || hasFsr3 || hasXeFg;
         bool vulkan = files.Contains("vulkan-1.dll") || files.Contains("amd_fidelityfx_vk.dll");
-        bool antiCheat = files.Overlaps(AntiCheatHelper.Files);
+        // Steam install scripts can declare Denuvo/Elytra without dropping a known DLL into the
+        // game folder. Treat that as anti-cheat too — GameAnalyzerService already does; this gate
+        // must not be more permissive or it would offer FG injection to a protected game.
+        bool antiCheat = files.Overlaps(AntiCheatHelper.Files) || AntiCheatHelper.DeclaredInSteamScript(root);
         bool arc = gpu?.Vendor == GpuVendor.Intel &&
                    (gpu.Name.Contains("Arc", StringComparison.OrdinalIgnoreCase) || gpu.Name.Contains("Battlemage", StringComparison.OrdinalIgnoreCase));
         bool supportsDynamicMfg = gpu != null && gpu.Vendor switch
@@ -427,7 +430,16 @@ public sealed class FrameGenerationConfigurationService : IFrameGenerationConfig
     {
         try
         {
-            return Directory.Exists(path) ? Directory.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            if (!Directory.Exists(path)) return DateTime.MinValue;
+            var stamp = Directory.GetLastWriteTimeUtc(path);
+            // A script's contents can change without the directory changing (no files added or
+            // removed), so its own mtime must invalidate cached capabilities as well.
+            foreach (var vdf in Directory.EnumerateFiles(path, "*.vdf"))
+            {
+                var vdfStamp = File.GetLastWriteTimeUtc(vdf);
+                if (vdfStamp > stamp) stamp = vdfStamp;
+            }
+            return stamp;
         }
         catch
         {

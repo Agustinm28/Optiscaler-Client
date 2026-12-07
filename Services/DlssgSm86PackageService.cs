@@ -24,6 +24,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Views;
 
@@ -172,26 +173,37 @@ namespace OptiscalerClient.Services
         public static void VerifyFile(string path, DlssgSm86FileEntry entry, string signerThumbprint)
         {
             string? failure = null;
-            try
+            // Size/hash checks live in a BCL-only helper so the integrity gate is unit tested.
+            var check = DownloadIntegrity.VerifySizeAndHash(path, entry.Size, entry.Sha256);
+            switch (check.Failure)
             {
-                var length = new FileInfo(path).Length;
-                if (length != entry.Size)
+                case IntegrityFailure.SizeMismatch:
                     failure = string.Format(DlssgSm86Records.GetString("TxtDlssgSm86VerifySize",
-                        "size is {0} bytes, expected {1}"), length, entry.Size);
-                else if (!string.Equals(ComputeSha256(path), entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                        "size is {0} bytes, expected {1}"), check.ActualSize, entry.Size);
+                    break;
+                case IntegrityFailure.HashMismatch:
                     failure = DlssgSm86Records.GetString("TxtDlssgSm86VerifyHash", "SHA-256 does not match the pinned value");
-                else if (entry.IsProxy && OperatingSystem.IsWindows())
-                {
-                    var thumbprint = GetSignerThumbprint(path);
-                    if (!string.Equals(thumbprint, signerThumbprint, StringComparison.OrdinalIgnoreCase))
-                        failure = thumbprint == null
-                            ? DlssgSm86Records.GetString("TxtDlssgSm86VerifyUnsigned", "the file is not signed")
-                            : string.Format(DlssgSm86Records.GetString("TxtDlssgSm86VerifySigner", "signed by an unexpected certificate ({0})"), thumbprint);
-                }
-            }
-            catch (Exception ex)
-            {
-                failure = string.Format(DlssgSm86Records.GetString("TxtDlssgSm86VerifyError", "could not be checked ({0})"), ex.Message);
+                    break;
+                case IntegrityFailure.ReadError:
+                    failure = string.Format(DlssgSm86Records.GetString("TxtDlssgSm86VerifyError", "could not be checked ({0})"), check.ErrorMessage);
+                    break;
+                case IntegrityFailure.None:
+                    if (entry.IsProxy && OperatingSystem.IsWindows())
+                    {
+                        try
+                        {
+                            var thumbprint = GetSignerThumbprint(path);
+                            if (!string.Equals(thumbprint, signerThumbprint, StringComparison.OrdinalIgnoreCase))
+                                failure = thumbprint == null
+                                    ? DlssgSm86Records.GetString("TxtDlssgSm86VerifyUnsigned", "the file is not signed")
+                                    : string.Format(DlssgSm86Records.GetString("TxtDlssgSm86VerifySigner", "signed by an unexpected certificate ({0})"), thumbprint);
+                        }
+                        catch (Exception ex)
+                        {
+                            failure = string.Format(DlssgSm86Records.GetString("TxtDlssgSm86VerifyError", "could not be checked ({0})"), ex.Message);
+                        }
+                    }
+                    break;
             }
 
             if (failure == null) return;
@@ -218,11 +230,7 @@ namespace OptiscalerClient.Services
             }
         }
 
-        public static string ComputeSha256(string path)
-        {
-            using var stream = File.OpenRead(path);
-            return Convert.ToHexString(SHA256.HashData(stream));
-        }
+        public static string ComputeSha256(string path) => DownloadIntegrity.ComputeSha256(path);
 
         // ── Cache management ────────────────────────────────────────────────────
 

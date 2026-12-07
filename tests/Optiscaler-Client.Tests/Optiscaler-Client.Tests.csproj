@@ -15,8 +15,9 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
-  <!-- Link the pure BCL-only helpers instead of referencing the Avalonia app project, so the
-       test assembly stays small and runs on any platform without a display server. -->
+  <!-- Link BCL-only helpers and filesystem services instead of referencing the Avalonia app project,
+       so the test assembly stays small and runs on any platform without a display server. Services
+       that touch DebugWindow/OptimizerContext use the tiny test-only stand-ins in this folder. -->
   <ItemGroup>
     <Compile Include="../../Helpers/SafePath.cs" Link="Helpers/SafePath.cs" />
     <Compile Include="../../Helpers/AppVersionLabel.cs" Link="Helpers/AppVersionLabel.cs" />
@@ -26,12 +27,20 @@
     <Compile Include="../../Helpers/GpuSelectionHelper.cs" Link="Helpers/GpuSelectionHelper.cs" />
     <Compile Include="../../Helpers/Fsr4Int8DllHelper.cs" Link="Helpers/Fsr4Int8DllHelper.cs" />
     <Compile Include="../../Helpers/InstallationManifestHelper.cs" Link="Helpers/InstallationManifestHelper.cs" />
+    <Compile Include="../../Helpers/RestoreSafety.cs" Link="Helpers/RestoreSafety.cs" />
+    <Compile Include="../../Helpers/SafeArchivePath.cs" Link="Helpers/SafeArchivePath.cs" />
+    <Compile Include="../../Helpers/DownloadIntegrity.cs" Link="Helpers/DownloadIntegrity.cs" />
+    <Compile Include="../../Helpers/ChecksumFileParser.cs" Link="Helpers/ChecksumFileParser.cs" />
     <Compile Include="../../Helpers/GameDirectorySlugHelper.cs" Link="Helpers/GameDirectorySlugHelper.cs" />
     <Compile Include="../../Helpers/HttpRetryHelper.cs" Link="Helpers/HttpRetryHelper.cs" />
     <Compile Include="../../Helpers/Eglv2ManifestHelper.cs" Link="Helpers/Eglv2ManifestHelper.cs" />
     <Compile Include="../../Helpers/HeroicLibraryHelper.cs" Link="Helpers/HeroicLibraryHelper.cs" />
     <Compile Include="../../Helpers/Fsr4VariantHelper.cs" Link="Helpers/Fsr4VariantHelper.cs" />
     <Compile Include="../../Services/GitHubRateLimitException.cs" Link="Services/GitHubRateLimitException.cs" />
+    <Compile Include="../../Services/AppPaths.cs" Link="Services/AppPaths.cs" />
+    <Compile Include="../../Services/BackupStoreService.cs" Link="Services/BackupStoreService.cs" />
+    <Compile Include="../../Services/GamePersistenceService.cs" Link="Services/GamePersistenceService.cs" />
+    <Compile Include="../../Services/SteamLaunchOptionsService.cs" Link="Services/SteamLaunchOptionsService.cs" />
     <Compile Include="../../Services/ExclusionService.cs" Link="Services/ExclusionService.cs" />
     <Compile Include="../../Services/FrameGenerationConfigurationService.cs" Link="Services/FrameGenerationConfigurationService.cs" />
     <Compile Include="../../Services/GpuModels.cs" Link="Services/GpuModels.cs" />
