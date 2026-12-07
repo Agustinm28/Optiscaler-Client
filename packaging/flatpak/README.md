@@ -1,7 +1,7 @@
 # Flatpak packaging (standalone bundle)
 
 `build.sh` publishes a self-contained `linux-x64` build and wraps it into a single
-`OptiscalerClient-<version>-x86_64.flatpak` bundle in the repo root, the same way
+`dist/OptiscalerClient-<version>-x86_64.flatpak` bundle, the same way
 `packaging/appimage/build.sh` wraps it into an AppImage. This is wired into CI
 (`.github/workflows/release.yml`) and attached to every GitHub release alongside the
 other artifacts.
@@ -38,9 +38,12 @@ Nothing extra is bundled into the `.flatpak`.
 - Set `PUBLISH_DIR=/path/to/existing/publish` to skip the publish step; the release
   workflow downloads the `linux-x64` publish from the build job into
   `packaging/flatpak/build/publish` and points `PUBLISH_DIR` there. If the path doesn't
-  exist, the script publishes normally.
+  exist, the script publishes normally. In both cases `scripts/verify-publish-dir.sh`
+  checks the `OptiscalerClient` executable and the `optiscaler-client.version` marker
+  before bundling.
 - `build/` (publish output, staged desktop/icon files, flatpak repo/builddir) is a local
   build cache — safe to delete, gets regenerated on the next run.
-- App ID `io.github.optiscaler_client.OptiscalerClient` follows the reverse-DNS
-  convention for projects without an owned domain — no functional effect for a
-  standalone bundle, just avoids a rename if this ever goes to Flathub later.
+- This standalone bundle uses app ID `io.github.optiscaler_client.OptiscalerClient` and
+  runtime 24.08; the Flathub manifest intentionally uses
+  `io.github.optiscaler_client.Optiscaler_Client` and 25.08. See
+  [`PACKAGING.md`](../../PACKAGING.md) for why they differ.

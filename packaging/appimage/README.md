@@ -1,10 +1,9 @@
 # AppImage packaging (reference)
 
 `build.sh` publishes a self-contained `linux-x64` build and wraps it into a single
-`OptiscalerClient-<version>-x86_64.AppImage` in the repo root, the same way
-`packaging/aur/PKGBUILD` wraps the release tarball into an Arch package. The release
-workflow (`.github/workflows/release.yml`) wires this into every version bump, reusing
-the `linux-x64` publish it already produced.
+`dist/OptiscalerClient-<version>-x86_64.AppImage`, alongside the other release artifacts.
+The release workflow (`.github/workflows/release.yml`) wires this into every version bump,
+reusing the `linux-x64` publish it already produced.
 
 ## Requirements
 
@@ -12,8 +11,9 @@ the `linux-x64` publish it already produced.
   plain Git Bash on Windows.
 - `dotnet` (10.x SDK) available on PATH — e.g. via `nix develop` (see `flake.nix`), or a
   distro package.
-- `curl`, to fetch `appimagetool` on first run (cached under `packaging/appimage/build/`
-  afterward).
+- `curl` and `sha256sum`, to fetch `appimagetool` on first run (cached under
+  `packaging/appimage/build/` afterward). The tool is pinned to the fixed AppImageKit
+  release `12` and its SHA256 is checked on download and on cache hits.
 
 ## Usage
 
@@ -34,5 +34,9 @@ virtually every desktop Linux distro already has them.
   bumping by hand here.
 - Set `PUBLISH_DIR=/path/to/existing/publish` to skip the publish step; CI does this to
   avoid publishing `linux-x64` twice. If the path doesn't exist, the script publishes normally.
+  In either case the directory must contain the `OptiscalerClient` executable and an
+  `optiscaler-client.version` marker matching the csproj `<Version>`; `scripts/verify-publish-dir.sh`
+  enforces this before packaging.
 - `build/` (publish output + cached `appimagetool`) is a local build cache — safe to delete,
-  gets regenerated on the next run.
+  gets regenerated on the next run. See [`PACKAGING.md`](../../PACKAGING.md) for the shared
+  artifact layout and version-drift policy.
