@@ -35,16 +35,13 @@ public static class SafePath
         if (Path.IsPathRooted(relativePath) || !string.IsNullOrEmpty(Path.GetPathRoot(relativePath)))
             throw new ArgumentException("A non-rooted relative path is required.", paramName);
 
-        var rootFull = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var rootFull = GetRootFull(root);
         var resolved = Path.GetFullPath(Path.Combine(rootFull, relativePath));
 
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = GetComparison();
 
         if (!resolved.Equals(rootFull, comparison) &&
-            !resolved.StartsWith(rootFull + Path.DirectorySeparatorChar, comparison))
+            !resolved.StartsWith(GetContainmentPrefix(rootFull), comparison))
         {
             throw new ArgumentException("The path escapes the root directory.", paramName);
         }
@@ -71,14 +68,27 @@ public static class SafePath
     /// is contained by it, using the platform's path comparison rules.</summary>
     public static bool IsUnderRoot(string root, string fullPath)
     {
-        var rootFull = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var rootFull = GetRootFull(root);
         var pathFull = Path.GetFullPath(fullPath);
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = GetComparison();
 
         return pathFull.Equals(rootFull, comparison) ||
-               pathFull.StartsWith(rootFull + Path.DirectorySeparatorChar, comparison);
+               pathFull.StartsWith(GetContainmentPrefix(rootFull), comparison);
     }
+
+    // TrimEnd would turn "C:\" into "C:" (a drive-relative path) and "/" into an empty
+    // string, both of which resolve relative paths against the wrong base. Path's own
+    // helper keeps the root separator, which is what both Combine and the prefix check
+    // below need.
+    private static string GetRootFull(string root) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+
+    private static string GetContainmentPrefix(string rootFull) =>
+        rootFull.EndsWith(Path.DirectorySeparatorChar) ||
+        rootFull.EndsWith(Path.AltDirectorySeparatorChar)
+            ? rootFull
+            : rootFull + Path.DirectorySeparatorChar;
+
+    private static StringComparison GetComparison() =>
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }

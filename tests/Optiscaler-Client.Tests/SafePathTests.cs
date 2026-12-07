@@ -41,6 +41,16 @@ public class SafePathTests
     }
 
     [Fact]
+    public void ResolveUnderRoot_HandlesDriveOrFilesystemRoot()
+    {
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        var expected = Path.GetFullPath(Path.Combine(root, "optiscaler-test-root-file.dll"));
+
+        Assert.Equal(expected, SafePath.ResolveUnderRoot(root, "optiscaler-test-root-file.dll"));
+        Assert.True(SafePath.IsUnderRoot(root, expected));
+    }
+
+    [Fact]
     public void IsUnderRoot_UsesPlatformPathRules()
     {
         var root = Path.Combine(Path.GetTempPath(), "optiscaler-test-root");

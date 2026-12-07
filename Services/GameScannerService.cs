@@ -18,6 +18,7 @@ using OptiscalerClient.Models;
 using OptiscalerClient.Views;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Text.Json;
 
 namespace OptiscalerClient.Services;
 
@@ -56,11 +57,30 @@ public class GameScannerService
 
         // The install-dir config.json is only the shipped template. The effective exclusion
         // list lives in the AppData config the user actually edits (see ComponentManagementService).
-        // Fall back to the template only on a fresh install before that config has been created.
+        // Fall back to the template on a fresh install, and also when an older AppData config
+        // has no ScanExclusions key: ComponentManagementService merges the template rules into
+        // its in-memory config, but ExclusionService would otherwise use only five hard-coded
+        // defaults here. An explicitly empty array is a real user choice and is left alone.
         var appDataConfig = Path.Combine(AppPaths.GetAppDataRoot(), "config.json");
         var templateConfig = Path.Combine(AppContext.BaseDirectory, "config.json");
-        var configPath = File.Exists(appDataConfig) ? appDataConfig : templateConfig;
+        var configPath = File.Exists(appDataConfig) && HasScanExclusions(appDataConfig)
+            ? appDataConfig
+            : templateConfig;
         _exclusions = new ExclusionService(configPath);
+    }
+
+    private static bool HasScanExclusions(string configPath)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(configPath));
+            return doc.RootElement.TryGetProperty("ScanExclusions", out var arr) &&
+                   arr.ValueKind == JsonValueKind.Array;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public async Task<List<Game>> ScanAllGamesAsync(ScanSourcesConfig? scanConfig = null, IReadOnlyCollection<string>? allowedDriveRoots = null)
