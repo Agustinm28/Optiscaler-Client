@@ -31,6 +31,26 @@ public static class AppPaths
     private static readonly object _lock = new();
     private static volatile string? _cachedRoot;
 
+    /// <summary>
+    /// Pure path decision, separated from environment/directory side effects so every fallback
+    /// branch can be verified without touching the real user profile.
+    /// </summary>
+    internal static string ResolveAppDataRoot(
+        string? overrideRoot, string appData, string? xdgConfigHome, string? home, string baseDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(overrideRoot))
+            return overrideRoot;
+
+        if (string.IsNullOrEmpty(appData))
+        {
+            appData = !string.IsNullOrEmpty(xdgConfigHome) ? xdgConfigHome
+                    : !string.IsNullOrEmpty(home) ? Path.Combine(home, ".config")
+                    : baseDirectory;
+        }
+
+        return Path.Combine(appData, "OptiscalerClient");
+    }
+
     public static string GetAppDataRoot()
     {
         var cached = _cachedRoot;
@@ -45,26 +65,11 @@ public static class AppPaths
         // config.json and Backups\ — that clobbers their settings and makes tests depend on, and
         // interfere with, each other's leftovers. Unset in normal use.
         var overrideRoot = Environment.GetEnvironmentVariable("OPTISCALER_CLIENT_APPDATA");
-        if (!string.IsNullOrWhiteSpace(overrideRoot))
-        {
-            Directory.CreateDirectory(overrideRoot);
-            _cachedRoot = overrideRoot;
-            return _cachedRoot;
-        }
-
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var xdgConfigHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        var home = Environment.GetEnvironmentVariable("HOME");
 
-        if (string.IsNullOrEmpty(appData))
-        {
-            var xdgConfigHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-            var home = Environment.GetEnvironmentVariable("HOME");
-
-            appData = !string.IsNullOrEmpty(xdgConfigHome) ? xdgConfigHome
-                    : !string.IsNullOrEmpty(home) ? Path.Combine(home, ".config")
-                    : AppContext.BaseDirectory;
-        }
-
-        var dir = Path.Combine(appData, "OptiscalerClient");
+        var dir = ResolveAppDataRoot(overrideRoot, appData, xdgConfigHome, home, AppContext.BaseDirectory);
         Directory.CreateDirectory(dir);
 
         _cachedRoot = dir;

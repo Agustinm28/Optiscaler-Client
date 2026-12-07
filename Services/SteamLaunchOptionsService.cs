@@ -51,8 +51,11 @@ namespace OptiscalerClient.Services
         /// <summary>Steam loads localconfig.vdf at startup and rewrites it on exit, so an edit made
         /// while it runs is lost.</summary>
         public static bool IsSteamRunning()
+            => IsSteamRunning(name => Process.GetProcessesByName(name).Length);
+
+        internal static bool IsSteamRunning(Func<string, int> processCount)
         {
-            try { return Process.GetProcessesByName("steam").Length > 0; }
+            try { return processCount("steam") > 0; }
             catch (Exception) { return false; }
         }
 
@@ -61,17 +64,23 @@ namespace OptiscalerClient.Services
         /// be found or written (the caller then shows the line to paste by hand). Steam must be
         /// closed.</summary>
         public static bool TryAddLauncher(string appId, string launcher, string? optiScalerDll, out string newOptions)
-            => TryUpdate(appId, current => AddLauncher(current, launcher, optiScalerDll), out newOptions);
+            => TryAddLauncher(appId, launcher, optiScalerDll, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), out newOptions);
+
+        internal static bool TryAddLauncher(string appId, string launcher, string? optiScalerDll, string home, out string newOptions)
+            => TryUpdate(appId, current => AddLauncher(current, launcher, optiScalerDll), home, out newOptions);
 
         /// <summary>Removes the fork's wrapper from the game's launch options, keeping the rest.
         /// Steam must be closed.</summary>
         public static bool TryRemoveLauncher(string appId, out string newOptions)
-            => TryUpdate(appId, RemoveLauncher, out newOptions);
+            => TryRemoveLauncher(appId, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), out newOptions);
 
-        private static bool TryUpdate(string appId, Func<string, string> change, out string newOptions)
+        internal static bool TryRemoveLauncher(string appId, string home, out string newOptions)
+            => TryUpdate(appId, RemoveLauncher, home, out newOptions);
+
+        private static bool TryUpdate(string appId, Func<string, string> change, string home, out string newOptions)
         {
             newOptions = "";
-            var files = FindLocalConfigs(appId);
+            var files = FindLocalConfigs(appId, home);
             if (files.Count == 0)
             {
                 DebugWindow.Log($"[SteamLaunchOptions] No localconfig.vdf found for app {appId}.");
@@ -125,9 +134,8 @@ namespace OptiscalerClient.Services
 
         /// <summary>Every account's localconfig.vdf that already lists <paramref name="appId"/>;
         /// if none does, the most recently used one.</summary>
-        private static List<string> FindLocalConfigs(string appId)
+        private static List<string> FindLocalConfigs(string appId, string home)
         {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var all = new HashSet<string>(StringComparer.Ordinal);
             foreach (var root in SteamRoots)
             {

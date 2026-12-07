@@ -39,7 +39,7 @@ jobs:
         run: dotnet build OptiscalerClient.csproj -c Release
 
       - name: Test
-        run: dotnet test tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=test-results.trx"
+        run: dotnet test tests/Optiscaler-Client.Tests/Optiscaler-Client.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage" --settings tests/Optiscaler-Client.Tests/coverage.runsettings
 
       - name: Upload test results
         if: failure()
@@ -48,6 +48,25 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: tests/Optiscaler-Client.Tests/TestResults/
           if-no-files-found: ignore
+
+      # Report only — no threshold gate. The runsettings excludes the test sources so the number
+      # describes the linked production helpers/services/models rather than the test assembly.
+      - name: Coverage summary
+        if: always() && matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          REPORT="$(find tests/Optiscaler-Client.Tests/TestResults -name coverage.cobertura.xml -print -quit)"
+          if [ -n "$REPORT" ]; then
+            python3 -c "import sys,xml.etree.ElementTree as ET; r=ET.parse(sys.argv[1]).getroot(); print('Coverage: line %.1f%%, branch %.1f%%' % (float(r.get('line-rate',0))*100, float(r.get('branch-rate',0))*100))" "$REPORT"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.os }}
+          path: tests/Optiscaler-Client.Tests/TestResults/**/coverage.cobertura.xml
+          if-no-files-found: warn
 
   changelog:
     name: Changelog

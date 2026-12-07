@@ -4,6 +4,7 @@ using Xunit;
 
 namespace OptiscalerClient.Tests;
 
+[Collection("CachedIniProbe")] // shares the static ComponentManagementService.CacheRootOverride
 public class FrameGenerationConfigurationTests
 {
     private readonly FrameGenerationConfigurationService _sut = new();

@@ -68,6 +68,12 @@ platform without a display server. When testing code that depends on UI types (f
 For services with mixed responsibilities, prefer extracting the pure logic into a helper in
 `Helpers/` and testing that, following `InstallationManifestHelper` and `Fsr4Int8DllHelper`.
 
+Every PR run also collects a Cobertura coverage report (see
+`tests/Optiscaler-Client.Tests/coverage.runsettings`) and uploads it as an artifact. The settings
+instrument the test assembly because production sources are linked into it, and exclude the test
+sources themselves so the reported percentage describes shipped code only. There is no coverage
+threshold — the report is informational. Current baseline is ~94% line / ~91% branch.
+
 ## Localization
 
 `App.axaml.cs` loads a single language dictionary at a time, so a key missing from a translation

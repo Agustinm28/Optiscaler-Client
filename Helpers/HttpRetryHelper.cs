@@ -46,6 +46,10 @@ namespace OptiscalerClient.Helpers
             Exception? lastEx = null;
             for (int attempt = 0; attempt <= maxRetries; attempt++)
             {
+                // A caller that has already cancelled must not reach the network at all. The
+                // linked CTS below only signals cancellation to an in-flight request; a stub or
+                // a handler that ignores its token would otherwise complete successfully.
+                cancellationToken.ThrowIfCancellationRequested();
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
                 try
@@ -89,6 +93,10 @@ namespace OptiscalerClient.Helpers
             Exception? lastEx = null;
             for (int attempt = 0; attempt <= maxRetries; attempt++)
             {
+                // A caller that has already cancelled must not reach the network at all. The
+                // linked CTS below only signals cancellation to an in-flight request; a stub or
+                // a handler that ignores its token would otherwise complete successfully.
+                cancellationToken.ThrowIfCancellationRequested();
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
                 try

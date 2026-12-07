@@ -121,6 +121,85 @@ public class HttpRetryHelperTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => HttpRetryHelper.GetWithRetryAsync(() => client, Url, cancellationToken: cts.Token));
+
+        Assert.Equal(0, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetWithRetryNoRateLimitAsync_CallerCancellationPropagatesImmediately()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Response(HttpStatusCode.OK)));
+        using var client = new HttpClient(handler);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => HttpRetryHelper.GetWithRetryNoRateLimitAsync(() => client, Url, cancellationToken: cts.Token));
+
+        Assert.Equal(0, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetWithRetryNoRateLimitAsync_TransientFailureIsRetried()
+    {
+        var handler = new StubHandler((call, _) => call == 1
+            ? throw new HttpRequestException("temporary failure")
+            : Task.FromResult(Response(HttpStatusCode.OK)));
+        using var client = new HttpClient(handler);
+
+        var response = await HttpRetryHelper.GetWithRetryNoRateLimitAsync(() => client, Url, maxRetries: 1);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetWithRetryNoRateLimitAsync_DisposedClientIsReplacedFromFactory()
+    {
+        var disposedHandler = new StubHandler((_, _) => throw new ObjectDisposedException("HttpClient"));
+        var healthyHandler = new StubHandler((_, _) => Task.FromResult(Response(HttpStatusCode.OK)));
+        using var disposedClient = new HttpClient(disposedHandler);
+        using var healthyClient = new HttpClient(healthyHandler);
+        var clientRequests = 0;
+
+        var response = await HttpRetryHelper.GetWithRetryNoRateLimitAsync(() =>
+        {
+            clientRequests++;
+            return clientRequests == 1 ? disposedClient : healthyClient;
+        }, Url, maxRetries: 1);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, clientRequests);
+        Assert.Equal(1, healthyHandler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetWithRetryNoRateLimitAsync_PerAttemptTimeoutBecomesTimeoutException()
+    {
+        var handler = new StubHandler(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return Response(HttpStatusCode.OK);
+        });
+        using var client = new HttpClient(handler);
+
+        var error = await Assert.ThrowsAsync<TimeoutException>(
+            () => HttpRetryHelper.GetWithRetryNoRateLimitAsync(() => client, Url, maxRetries: 0, timeoutSeconds: 0));
+
+        Assert.Contains("Request timed out after 0s", error.Message);
+    }
+
+    [Fact]
+    public async Task GetWithRetryAsync_CallerCancellationDuringBackoffPropagates()
+    {
+        var handler = new StubHandler((_, _) => throw new HttpRequestException("temporary failure"));
+        using var client = new HttpClient(handler);
+        using var cts = new CancellationTokenSource();
+
+        var task = HttpRetryHelper.GetWithRetryAsync(() => client, Url, maxRetries: 3, cancellationToken: cts.Token);
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 
     [Fact]
