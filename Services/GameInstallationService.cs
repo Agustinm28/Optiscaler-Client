@@ -257,18 +257,6 @@ namespace OptiscalerClient.Services
             return File.Exists(rootCopy) ? rootCopy : null;
         }
 
-        /// <summary>AMD's redistributable FidelityFX SDK DLLs (amd_fidelityfx_*). Games with native FSR
-        /// ship the exact same official builds OptiScaler bundles (e.g. Crimson Desert), so neither the
-        /// name nor the hash tells a leftover from a game file: never delete one blindly.</summary>
-        private static bool IsGameOwnableFfxDll(string relativePath) =>
-            Path.GetFileName(relativePath).StartsWith("amd_fidelityfx_", StringComparison.OrdinalIgnoreCase);
-
-        /// <summary>True only when the manifest's pre-install snapshot proves the file did not exist
-        /// before the install, i.e. it can only be ours.</summary>
-        private static bool WasAbsentBeforeInstall(InstallationManifest manifest, string relativePath) =>
-            manifest.PreInstallKeyFiles.Any(k => !k.Existed &&
-                k.RelativePath.Equals(relativePath, StringComparison.OrdinalIgnoreCase));
-
         /// <summary>True only when a game-ownable FidelityFX DLL on disk is provably the copy we wrote:
         /// absent before the install AND still byte-identical to what the manifest recorded creating.
         /// The pre-install snapshot alone is not enough — it goes stale once the user puts the game's
@@ -276,7 +264,7 @@ namespace OptiscalerClient.Services
         /// then got deleted again on every reinstall and the game no longer launched).</summary>
         private static bool IsProvablyOurFfxCopy(InstallationManifest? manifest, string gameDir, string relativePath)
         {
-            if (manifest == null || !WasAbsentBeforeInstall(manifest, relativePath))
+            if (manifest == null || !InstallationManifestHelper.WasAbsentBeforeInstall(manifest, relativePath))
                 return false;
 
             var createdHash = manifest.FilesCreated
@@ -285,10 +273,6 @@ namespace OptiscalerClient.Services
             return !string.IsNullOrEmpty(createdHash) &&
                    string.Equals(ComputeSha256(Path.Combine(gameDir, relativePath)), createdHash, StringComparison.OrdinalIgnoreCase);
         }
-
-        private static string? FindCacheFile(IEnumerable<string> cacheFiles, string fileName) =>
-            cacheFiles.FirstOrDefault(f =>
-                Path.GetFileName(f).Equals(fileName, StringComparison.OrdinalIgnoreCase));
 
         // Derived from NVIDIA's proprietary DLSS Neural Rendering weights — never redistributed
         // bundled with a third-party OptiScaler build, no matter who produced the file. The user
@@ -487,7 +471,7 @@ namespace OptiscalerClient.Services
 
                 // Without a manifest a root FidelityFX DLL may well be the game's own: Step 2 / 2.05
                 // back it up and replace it instead.
-                var residueCandidates = KnownOptiscalerArtifacts.Where(a => !IsGameOwnableFfxDll(a));
+                var residueCandidates = KnownOptiscalerArtifacts.Where(a => !InstallationManifestHelper.IsGameOwnableFfxDll(a));
                 var residues = _backupStore.FindResiduesInGameDir(gameDir, residueCandidates, cacheDirsForResidue);
                 foreach (var residue in residues)
                 {
@@ -519,8 +503,8 @@ namespace OptiscalerClient.Services
             // reaching a window, while libxess.dll itself was skipped by Step 2 as "already
             // handled" and never landed in the game folder at all.
             string? optiscalerMainDll =
-                FindCacheFile(cacheFiles, "OptiScaler.dll")
-                ?? FindCacheFile(cacheFiles, "nvngx.dll")
+                InstallationManifestHelper.FindCacheFile(cacheFiles, "OptiScaler.dll")
+                ?? InstallationManifestHelper.FindCacheFile(cacheFiles, "nvngx.dll")
                 ?? cacheFiles.FirstOrDefault(f =>
                     ProxyDllNames.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase));
 
@@ -572,7 +556,7 @@ namespace OptiscalerClient.Services
                             rollbackJournal.CaptureFile("ReShade64.dll");
                             File.Copy(injectionDllPath, reshade64Path);
                             manifest.InstalledFiles.Add("ReShade64.dll");
-                            TrackManifestFileMutation(
+                            InstallationManifestHelper.TrackManifestFileMutation(
                                 manifest,
                                 relativePath: "ReShade64.dll",
                                 existedBefore: false,
@@ -602,7 +586,7 @@ namespace OptiscalerClient.Services
                 manifest.InstalledFiles.Add(injectionDllName);
                 // existedBefore=false for OptiScaler-created files forces them into FilesCreated (delete on uninstall).
                 // existedBefore=true for game-original files keeps them in FilesOverwritten (restore on uninstall).
-                TrackManifestFileMutation(
+                InstallationManifestHelper.TrackManifestFileMutation(
                     manifest,
                     relativePath: injectionDllName,
                     existedBefore: injectionExisted && !injIsOptiCreated,
@@ -676,7 +660,7 @@ namespace OptiscalerClient.Services
                 rollbackJournal.CaptureFile(relativePath);
                 File.Copy(sourcePath, destPath, true);
                 manifest.InstalledFiles.Add(relativePath);
-                TrackManifestFileMutation(
+                InstallationManifestHelper.TrackManifestFileMutation(
                     manifest,
                     relativePath: relativePath,
                     existedBefore: existedBefore && !fileIsOptiCreated,
@@ -710,7 +694,7 @@ namespace OptiscalerClient.Services
                     rollbackJournal.CaptureFile(ffxName);
                     File.Copy(sourcePath, rootPath, true);
                     manifest.InstalledFiles.Add(ffxName);
-                    TrackManifestFileMutation(
+                    InstallationManifestHelper.TrackManifestFileMutation(
                         manifest,
                         relativePath: ffxName,
                         existedBefore: true,
@@ -772,7 +756,7 @@ namespace OptiscalerClient.Services
                     rollbackJournal.CaptureFile(relativePath);
                     File.Copy(sourcePath, destinationPath, overwrite: true);
                     manifest.InstalledFiles.Add(relativePath);
-                    TrackManifestFileMutation(
+                    InstallationManifestHelper.TrackManifestFileMutation(
                         manifest,
                         relativePath: relativePath,
                         existedBefore: existedBefore && !fileIsOptiCreated,
@@ -823,7 +807,7 @@ namespace OptiscalerClient.Services
                 rollbackJournal.CaptureFile(relativePath);
                 File.Copy(dlssEnablerSourceFile, destinationPath, overwrite: true);
                 manifest.InstalledFiles.Add(relativePath);
-                TrackManifestFileMutation(
+                InstallationManifestHelper.TrackManifestFileMutation(
                     manifest,
                     relativePath: relativePath,
                     existedBefore: existedBefore && !fileIsOptiCreated,
@@ -922,7 +906,7 @@ namespace OptiscalerClient.Services
                 rollbackJournal.CaptureFile(relativePath);
                 File.Copy(renodxAddonCachePath, destinationPath, overwrite: true);
                 manifest.InstalledFiles.Add(relativePath);
-                TrackManifestFileMutation(
+                InstallationManifestHelper.TrackManifestFileMutation(
                     manifest,
                     relativePath: relativePath,
                     existedBefore: existedBefore && !fileIsOptiCreated,
@@ -1561,7 +1545,7 @@ namespace OptiscalerClient.Services
                 throw new Exception($"Failed to write '{fileName}': {ex.Message}", ex);
             }
 
-            TrackManifestFileMutation(manifest, relativePath, existedBefore: isOriginalFile, preHash, ComputeSha256(destPath));
+            InstallationManifestHelper.TrackManifestFileMutation(manifest, relativePath, existedBefore: isOriginalFile, preHash, ComputeSha256(destPath));
         }
 
         /// <summary>Installs a single file with the standard backup/before-overwrite tracking used by
@@ -1587,7 +1571,7 @@ namespace OptiscalerClient.Services
             rollbackJournal.CaptureFile(relativePath);
             File.Copy(sourcePath, destPath, true);
             manifest.InstalledFiles.Add(relativePath);
-            TrackManifestFileMutation(
+            InstallationManifestHelper.TrackManifestFileMutation(
                 manifest,
                 relativePath: relativePath,
                 existedBefore: existedBefore && !isOptiCreated,
@@ -1811,7 +1795,7 @@ namespace OptiscalerClient.Services
                 foreach (var artifact in KnownOptiscalerArtifacts)
                 {
                     // The game's own FidelityFX DLLs: left alone (Step 2 restores them if overwritten).
-                    if (IsGameOwnableFfxDll(artifact) && !IsProvablyOurFfxCopy(manifest, gameDir, artifact))
+                    if (InstallationManifestHelper.IsGameOwnableFfxDll(artifact) && !IsProvablyOurFfxCopy(manifest, gameDir, artifact))
                         continue;
 
                     var artifactPath = Path.Combine(gameDir, artifact);
@@ -1937,7 +1921,7 @@ namespace OptiscalerClient.Services
                         if (!File.Exists(filePath)) continue;
 
                         // No manifest: can't tell a game's own FidelityFX DLL from ours.
-                        if (IsGameOwnableFfxDll(fileName)) continue;
+                        if (InstallationManifestHelper.IsGameOwnableFfxDll(fileName)) continue;
 
                         try
                         {
@@ -2122,7 +2106,7 @@ namespace OptiscalerClient.Services
             foreach (var artifact in KnownOptiscalerArtifacts)
             {
                 // The game's own FidelityFX DLLs: left alone (Step 2 restores them if overwritten).
-                if (IsGameOwnableFfxDll(artifact) && !IsProvablyOurFfxCopy(priorManifest, gameDir, artifact))
+                if (InstallationManifestHelper.IsGameOwnableFfxDll(artifact) && !IsProvablyOurFfxCopy(priorManifest, gameDir, artifact))
                     continue;
 
                 try
@@ -2247,56 +2231,6 @@ namespace OptiscalerClient.Services
             return snapshots.OrderBy(x => x.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        private static void TrackManifestFileMutation(
-            InstallationManifest manifest,
-            string relativePath,
-            bool existedBefore,
-            string? preInstallHash,
-            string? postInstallHash)
-        {
-            if (string.IsNullOrWhiteSpace(relativePath))
-                return;
-
-            if (existedBefore)
-            {
-                var record = manifest.FilesOverwritten.FirstOrDefault(
-                    x => x.RelativePath.Equals(relativePath, StringComparison.OrdinalIgnoreCase));
-
-                if (record == null)
-                {
-                    record = new ManifestFileRecord
-                    {
-                        RelativePath = relativePath,
-                        BackupRelativePath = relativePath
-                    };
-                    manifest.FilesOverwritten.Add(record);
-                }
-
-                record.ExistedBefore = true;
-                record.PreInstallSha256 = preInstallHash;
-                record.PostInstallSha256 = postInstallHash;
-            }
-            else
-            {
-                var record = manifest.FilesCreated.FirstOrDefault(
-                    x => x.RelativePath.Equals(relativePath, StringComparison.OrdinalIgnoreCase));
-
-                if (record == null)
-                {
-                    record = new ManifestFileRecord
-                    {
-                        RelativePath = relativePath,
-                        BackupRelativePath = null
-                    };
-                    manifest.FilesCreated.Add(record);
-                }
-
-                record.ExistedBefore = false;
-                record.PreInstallSha256 = null;
-                record.PostInstallSha256 = postInstallHash;
-            }
-        }
-
         private static string? ComputeSha256(string filePath)
         {
             try
@@ -2387,7 +2321,7 @@ namespace OptiscalerClient.Services
 
         private void ValidateAndHealPostUninstall(string gameDir, string backupDir, InstallationManifest? manifest)
         {
-            var preInstallState = BuildPreInstallStateMap(manifest);
+            var preInstallState = InstallationManifestHelper.BuildPreInstallStateMap(manifest);
             var deletedResidues = 0;
             var restoredFiles = 0;
 
@@ -2621,7 +2555,7 @@ namespace OptiscalerClient.Services
                 // the user may still want gone are opt-in via extraFilesToDelete (SensitiveArtifacts).
                 foreach (var artifact in KnownOptiscalerArtifacts)
                 {
-                    if (IsGameOwnableFfxDll(artifact) && !IsProvablyOurFfxCopy(manifest, dir, artifact))
+                    if (InstallationManifestHelper.IsGameOwnableFfxDll(artifact) && !IsProvablyOurFfxCopy(manifest, dir, artifact))
                         continue;
 
                     var fullPath = Path.Combine(dir, artifact);
@@ -2985,23 +2919,6 @@ namespace OptiscalerClient.Services
 
             private sealed record JournaledFile(string RelativePath, bool Existed, string StagedPath);
             private sealed record JournaledDirectory(string RelativePath, bool Existed);
-        }
-
-        private static Dictionary<string, KeyFileSnapshot> BuildPreInstallStateMap(InstallationManifest? manifest)
-        {
-            var map = new Dictionary<string, KeyFileSnapshot>(StringComparer.OrdinalIgnoreCase);
-            if (manifest?.PreInstallKeyFiles == null)
-                return map;
-
-            foreach (var snapshot in manifest.PreInstallKeyFiles)
-            {
-                if (string.IsNullOrWhiteSpace(snapshot.RelativePath))
-                    continue;
-
-                map[snapshot.RelativePath] = snapshot;
-            }
-
-            return map;
         }
 
         private static bool TryRestoreFromBackup(string gameDir, string backupDir, string relativePath, string? backupRelativePath)

@@ -25,6 +25,7 @@
     <Compile Include="../../Helpers/AntiCheatHelper.cs" Link="Helpers/AntiCheatHelper.cs" />
     <Compile Include="../../Helpers/GpuSelectionHelper.cs" Link="Helpers/GpuSelectionHelper.cs" />
     <Compile Include="../../Helpers/Fsr4Int8DllHelper.cs" Link="Helpers/Fsr4Int8DllHelper.cs" />
+    <Compile Include="../../Helpers/InstallationManifestHelper.cs" Link="Helpers/InstallationManifestHelper.cs" />
     <Compile Include="../../Services/ExclusionService.cs" Link="Services/ExclusionService.cs" />
     <Compile Include="../../Services/FrameGenerationConfigurationService.cs" Link="Services/FrameGenerationConfigurationService.cs" />
     <Compile Include="../../Services/GpuModels.cs" Link="Services/GpuModels.cs" />
@@ -34,6 +35,7 @@
     <Compile Include="../../Models/ScanExclusion.cs" Link="Models/ScanExclusion.cs" />
     <Compile Include="../../Models/OptiScalerProfile.cs" Link="Models/OptiScalerProfile.cs" />
     <Compile Include="../../Models/AmdNrBridgeIniChange.cs" Link="Models/AmdNrBridgeIniChange.cs" />
+    <Compile Include="../../Models/InstallationManifest.cs" Link="Models/InstallationManifest.cs" />
     <Compile Include="../../Models/UpscalingQuality.cs" Link="Models/UpscalingQuality.cs" />
     <Compile Include="../../Models/OutputUpscaler.cs" Link="Models/OutputUpscaler.cs" />
   </ItemGroup>
