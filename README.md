@@ -224,9 +224,13 @@ To generate self-contained, single-file binaries matching the official releases:
 
 - **Nix / NixOS:**
   ```bash
-  nix flake update
   nix build .#default -L
   ```
+
+  The committed `flake.lock` pins nixpkgs and flake-utils, so the default command above
+  reproduces the same inputs as CI. Running `nix flake update` is a deliberate maintenance
+  step: it rewrites `flake.lock` to newer revisions and should only be done when you
+  intend to move the whole flake forward (then build and test again).
 
 ---
 
@@ -274,6 +278,8 @@ We welcome contributions! If you'd like to improve OptiScaler Client:
 3. **Commit** your changes (`git commit -m 'Add some AmazingFeature'`).
 4. **Push** to the branch (`git push origin feature/AmazingFeature`).
 5. Open a **Pull Request**.
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the test commands, changelog format and localization requirements.
 
 ---
 

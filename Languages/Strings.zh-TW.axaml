@@ -304,17 +304,9 @@
     <x:String x:Key="TxtUpdateAvailablePopupMessage">OptiScaler Client 有新版本可用：v{0}。你目前使用的是 v{1}。</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">在 GitHub 上查看</x:String>
     <x:String x:Key="TxtAppUpdateAvailBadge">v{0} 可用</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Optiscaler Client的新版本可用（v{0}）。&#x0a;您想現在下载並安裝嗎？</x:String>
-    <x:String x:Key="TxtUpdatingApp">更新應用程式中...</x:String>
-    <x:String x:Key="TxtUpdateReady">更新準備就緒</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">更新已下載。應用程式現在將重新啟動以完成安裝。</x:String>
     <x:String x:Key="TxtUpdateError">更新錯誤</x:String>
     <x:String x:Key="TxtNoUpdateFound">應用程式已是最新版本。</x:String>
     <x:String x:Key="TxtUpdateCheckError">檢查更新時出現問題。請稍後再試。</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsg">有新版本可用 (v{0})，但此安裝似乎由套件管理員(例如 AUR、Nix)管理。請從那裡更新，而不是在應用程式內更新。</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">此安裝似乎由套件管理員(例如 AUR、Nix)管理。請從那裡更新，而不是在應用程式內更新。</x:String>
 
     <x:String x:Key="TxtBtnBulkInstall">批量安裝</x:String>
     <x:String x:Key="TxtBtnFilters">篩選</x:String>
@@ -1178,4 +1170,9 @@
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — 非官方、實驗性，風險自負</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">沒有已快取的 DLSS FG for RTX 20/30 版本。</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · 執行階段 {1}</x:String>
+    <x:String x:Key="TxtAdd">新增</x:String>
+    <x:String x:Key="TxtProfileSavedToast">配置檔已建立並選取。</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">無法安裝 danielblnc 的模組。</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">在 AMD/Intel GPU 上模擬 Nvidia API，讓遊戲可使用 Nvidia Reflex（轉換為 AMD Anti-Lag 2 或 LatencyFleX）。部分影格生成設定需要它。&#10;&#10;僅在 0.9 之前的 OptiScaler 版本或自訂建置中顯示；新版本已內建。</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">Nukem 的模組（dlssg-to-fsr3），將 DLSS 影格生成替換為 FSR 3 影格生成，讓支援 DLSS-G 的遊戲可在任何 GPU 上使用影格生成。&#10;&#10;僅在 0.9 之前的 OptiScaler 版本或自訂建置中顯示；新版本已內建。</x:String>
 </ResourceDictionary>

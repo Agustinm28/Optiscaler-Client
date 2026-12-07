@@ -61,6 +61,7 @@
     <x:String x:Key="TxtRemoveGameTip">Usuń ręcznie dodaną grę</x:String>
     <x:String x:Key="TxtRemoveGameTitle">Usuń grę</x:String>
     <x:String x:Key="TxtRemoveGameConfirm">Czy na pewno chcesz usunąć '{0}' z listy?</x:String>
+    <x:String x:Key="TxtLinuxSteamOnlyNotice">W systemie Linux automatycznie wykrywane są tylko gry ze Steam. Inne platformy nie są obsługiwane.</x:String>
 
     <!-- ManageCacheWindow -->
     <x:String x:Key="TxtManageCacheTitle">Zarządzaj lokalnymi wersjami</x:String>
@@ -296,17 +297,9 @@
     <x:String x:Key="TxtUpdateAvailableTitle">Dostępna aktualizacja</x:String>
     <x:String x:Key="TxtUpdateAvailablePopupMessage">Dostępna jest nowa wersja OptiScaler Client: v{0}. Obecnie używasz wersji v{1}.</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">Zobacz na GitHubie</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Nowa wersja Optiscaler Client jest dostępna (v{0}).&#x0a;Czy chcesz pobrać i zainstalować ją teraz?</x:String>
-    <x:String x:Key="TxtUpdatingApp">Aktualizowanie aplikacji...</x:String>
-    <x:String x:Key="TxtUpdateReady">Aktualizacja gotowa</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">Aktualizacja została pobrana. Aplikacja teraz uruchomi się ponownie, aby zakończyć instalację.</x:String>
     <x:String x:Key="TxtUpdateError">Błąd aktualizacji</x:String>
     <x:String x:Key="TxtNoUpdateFound">Aplikacja jest już aktualna.</x:String>
     <x:String x:Key="TxtUpdateCheckError">Wystąpił problem podczas sprawdzania aktualizacji. Proszę spróbować ponownie później.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsg">Dostępna jest nowa wersja (v{0}), ale ta instalacja wygląda na zarządzaną przez menedżera pakietów (np. AUR, Nix). Zaktualizuj ją stamtąd zamiast z poziomu aplikacji.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">Ta instalacja wygląda na zarządzaną przez menedżera pakietów (np. AUR, Nix). Zaktualizuj ją stamtąd zamiast z poziomu aplikacji.</x:String>
 
     <x:String x:Key="TxtBtnBulkInstall">Instalacja masowa</x:String>
     <x:String x:Key="TxtBtnFilters">Filtry</x:String>
@@ -1181,4 +1174,9 @@ Ta wersja nie jest dostępna do pobrania. Sprawdź połączenie internetowe i sp
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — nieoficjalne, eksperymentalne, na własne ryzyko</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">Brak zbuforowanych wersji DLSS FG dla RTX 20/30.</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · runtime {1}</x:String>
+    <x:String x:Key="TxtAdd">Dodaj</x:String>
+    <x:String x:Key="TxtProfileSavedToast">Profil został utworzony i wybrany.</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">Nie udało się zainstalować moda danielblnc.</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">Emuluje API Nvidii na GPU AMD/Intel, aby gry mogły używać Nvidia Reflex, tłumaczonego na AMD Anti-Lag 2 lub LatencyFleX. Niektóre konfiguracje generowania klatek go wymagają.&#10;&#10;Widoczne tylko dla wersji OptiScalera starszych niż 0.9 lub własnych kompilacji; nowsze wersje już go zawierają.</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">Mod Nukema (dlssg-to-fsr3), który zastępuje DLSS Frame Generation przez FSR 3 Frame Generation, aby gry z DLSS-G mogły używać generowania klatek na każdym GPU.&#10;&#10;Widoczne tylko dla wersji OptiScalera starszych niż 0.9 lub własnych kompilacji; nowsze wersje już go zawierają.</x:String>
 </ResourceDictionary>

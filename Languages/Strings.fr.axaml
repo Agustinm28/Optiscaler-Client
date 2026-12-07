@@ -61,6 +61,7 @@
     <x:String x:Key="TxtRemoveGameTip">Supprimer le jeu ajouté manuellement</x:String>
     <x:String x:Key="TxtRemoveGameTitle">Supprimer le jeu</x:String>
     <x:String x:Key="TxtRemoveGameConfirm">Êtes-vous sûr de vouloir supprimer '{0}' de la liste ?</x:String>
+    <x:String x:Key="TxtLinuxSteamOnlyNotice">Sous Linux, seuls les jeux Steam sont détectés automatiquement. Les autres plateformes ne sont pas prises en charge.</x:String>
 
     <!-- ManageCacheWindow -->
     <x:String x:Key="TxtManageCacheTitle">Gérer les versions locales</x:String>
@@ -296,17 +297,9 @@
     <x:String x:Key="TxtUpdateAvailableTitle">Mise à jour disponible</x:String>
     <x:String x:Key="TxtUpdateAvailablePopupMessage">Une nouvelle version d'OptiScaler Client est disponible : v{0}. Vous utilisez actuellement la v{1}.</x:String>
     <x:String x:Key="TxtUpdateAvailableViewGithub">Voir sur GitHub</x:String>
-    <x:String x:Key="TxtUpdateAvailableMsg">Une nouvelle version d'Optiscaler Client est disponible (v{0}).&#x0a;Voulez-vous la télécharger et l'installer maintenant ?</x:String>
-    <x:String x:Key="TxtUpdatingApp">Mise à jour de l'application...</x:String>
-    <x:String x:Key="TxtUpdateReady">Mise à jour prête</x:String>
-    <x:String x:Key="TxtUpdateReadyMsg">La mise à jour a été téléchargée. L'application va maintenant redémarrer pour terminer l'installation.</x:String>
     <x:String x:Key="TxtUpdateError">Erreur de mise à jour</x:String>
     <x:String x:Key="TxtNoUpdateFound">L'application est déjà à jour.</x:String>
     <x:String x:Key="TxtUpdateCheckError">Un problème est survenu lors de la vérification des mises à jour. Veuillez réessayer plus tard.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsg">Une nouvelle version est disponible (v{0}), mais cette installation semble être gérée par un gestionnaire de paquets (ex. AUR, Nix). Merci de la mettre à jour depuis celui-ci plutôt que depuis l'application.</x:String>
-
-    <x:String x:Key="TxtUpdateManagedInstallMsgGeneric">Cette installation semble être gérée par un gestionnaire de paquets (ex. AUR, Nix). Merci de la mettre à jour depuis celui-ci plutôt que depuis l'application.</x:String>
 
     <x:String x:Key="TxtBtnBulkInstall">Installation groupée</x:String>
     <x:String x:Key="TxtBtnFilters">Filtres</x:String>
@@ -1181,4 +1174,9 @@ Cette version n'est pas disponible en téléchargement. Vérifiez votre connexio
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — non officiel, expérimental, à vos risques</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">Aucune version de DLSS FG pour RTX 20/30 en cache.</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · runtime {1}</x:String>
+    <x:String x:Key="TxtAdd">Ajouter</x:String>
+    <x:String x:Key="TxtProfileSavedToast">Profil créé et sélectionné avec succès.</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">Impossible d'installer le mod de danielblnc.</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">Émule l'API Nvidia sur les GPU AMD/Intel pour que les jeux puissent utiliser Nvidia Reflex, traduit en AMD Anti-Lag 2 ou LatencyFleX. Certaines configurations de génération d'images en ont besoin.&#10;&#10;Affiché uniquement pour les versions d'OptiScaler antérieures à 0.9 ou les builds personnalisés ; les versions récentes l'incluent déjà.</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">Mod de Nukem (dlssg-to-fsr3) qui remplace la génération d'images DLSS par celle de FSR 3, pour que les jeux avec DLSS-G puissent l'utiliser sur n'importe quel GPU.&#10;&#10;Affiché uniquement pour les versions d'OptiScaler antérieures à 0.9 ou les builds personnalisés ; les versions récentes l'incluent déjà.</x:String>
 </ResourceDictionary>
