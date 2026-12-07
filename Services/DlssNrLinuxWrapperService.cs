@@ -295,9 +295,12 @@ namespace OptiscalerClient.Services
                 var expectedSha256 = release.Sha256 ?? await FetchChecksumForReleaseAsync(release.Version, release.AssetName);
                 if (!string.IsNullOrEmpty(expectedSha256))
                 {
-                    var actual = ComputeSha256(tempPath);
-                    if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    var check = DownloadIntegrity.VerifyHash(tempPath, expectedSha256);
+                    if (!check.IsValid)
                     {
+                        var actual = check.Failure == IntegrityFailure.ReadError
+                            ? check.ErrorMessage
+                            : DownloadIntegrity.ComputeSha256(tempPath);
                         File.Delete(tempPath);
                         throw new InvalidOperationException(
                             $"Downloaded file hash mismatch for {release.AssetName} — expected {expectedSha256}, got {actual}. Discarded.");
@@ -317,14 +320,6 @@ namespace OptiscalerClient.Services
                 try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* best effort */ }
                 throw;
             }
-        }
-
-        private static string ComputeSha256(string filePath)
-        {
-            using var sha256 = System.Security.Cryptography.SHA256.Create();
-            using var stream = File.OpenRead(filePath);
-            var hash = sha256.ComputeHash(stream);
-            return Convert.ToHexString(hash).ToLowerInvariant();
         }
 
         private static string SanitizeVersionName(string name)
@@ -712,7 +707,7 @@ namespace OptiscalerClient.Services
         internal static (string Flag, string Path) ChooseModelInput(string? weightsPath, string? nvidiaDllPath)
         {
             var dllUsable = !string.IsNullOrEmpty(nvidiaDllPath) && File.Exists(nvidiaDllPath);
-            if (dllUsable && string.Equals(ComputeSha256(nvidiaDllPath!), KnownNvidiaDllSha256, StringComparison.OrdinalIgnoreCase))
+            if (dllUsable && DownloadIntegrity.VerifyHash(nvidiaDllPath!, KnownNvidiaDllSha256).IsValid)
                 return ("--nvidia-dll", nvidiaDllPath!);
             if (!string.IsNullOrEmpty(weightsPath))
                 return ("--weights", weightsPath);

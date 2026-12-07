@@ -21,7 +21,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -251,10 +250,15 @@ namespace OptiscalerClient.Services
 
                 if (!string.IsNullOrEmpty(release.Sha256))
                 {
-                    var actual = ComputeSha256(tempZip);
-                    if (!string.Equals(actual, release.Sha256, StringComparison.OrdinalIgnoreCase))
+                    var check = DownloadIntegrity.VerifyHash(tempZip, release.Sha256);
+                    if (!check.IsValid)
+                    {
+                        var actual = check.Failure == IntegrityFailure.ReadError
+                            ? check.ErrorMessage
+                            : DownloadIntegrity.ComputeSha256(tempZip);
                         throw new InvalidOperationException(
                             $"Downloaded file hash mismatch for {release.AssetName} — expected {release.Sha256}, got {actual}. Discarded.");
+                    }
                     DebugWindow.Log($"[AmdNrBridge] SHA256 verified for {release.AssetName}");
                 }
                 else
@@ -285,11 +289,11 @@ namespace OptiscalerClient.Services
         /// <summary>Extracts the release zip flat into <paramref name="destDir"/>, dropping its single
         /// top-level folder ("AMD-NR-bridge\"). The zip is written with backslash separators, which
         /// ZipFile.ExtractToDirectory on Linux would turn into literal file names — so entries are
-        /// normalized by hand, with a path-traversal guard.</summary>
+        /// normalized by hand and validated by the shared SafeArchivePath guard (its old local
+        /// OrdinalIgnoreCase StartsWith check accepted case-variant siblings on Linux).</summary>
         internal static void ExtractBridgeZip(string zipPath, string destDir)
         {
             Directory.CreateDirectory(destDir);
-            var root = Path.GetFullPath(destDir) + Path.DirectorySeparatorChar;
 
             using var archive = ZipFile.OpenRead(zipPath);
             var entries = archive.Entries
@@ -302,20 +306,10 @@ namespace OptiscalerClient.Services
 
             foreach (var (entry, key) in entries)
             {
-                var relative = key.Substring(stripPrefix.Length).Replace('/', Path.DirectorySeparatorChar);
-                var destPath = Path.GetFullPath(Path.Combine(destDir, relative));
-                if (!destPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
-
+                var destPath = SafeArchivePath.ResolveWithCommonPrefix(destDir, key, stripPrefix);
                 Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
                 entry.ExtractToFile(destPath, overwrite: true);
             }
-        }
-
-        private static string ComputeSha256(string filePath)
-        {
-            using var sha256 = SHA256.Create();
-            using var stream = File.OpenRead(filePath);
-            return Convert.ToHexString(sha256.ComputeHash(stream)).ToLowerInvariant();
         }
 
         private static string SanitizeVersionName(string name)
