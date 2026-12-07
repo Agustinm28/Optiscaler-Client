@@ -147,7 +147,10 @@ public class OptiscalerManagementService
         if (asset == null) asset = release.assets.FirstOrDefault(a => a.name != null && a.name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
         if (asset == null) asset = release.assets[0]; // Fallback
 
-        var archiveName = asset.name ?? "update.zip";
+        // asset.name comes from the GitHub API — strip any directory components before using it
+        // as a file name so a malicious release entry cannot redirect the download target.
+        var archiveName = Path.GetFileName(asset.name ?? "update.zip");
+        if (string.IsNullOrWhiteSpace(archiveName)) archiveName = "update.zip";
         var archivePath = Path.Combine(Path.GetTempPath(), $"OptiScalerLegacy_{Guid.NewGuid()}_{archiveName}");
 
         // Stream download with per-attempt timeout

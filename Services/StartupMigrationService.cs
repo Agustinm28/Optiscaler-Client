@@ -77,13 +77,19 @@ namespace OptiscalerClient.Services
                 }
             }
 
-            // Record completion regardless of individual failures.
-            // Games that failed will be retried on the next app version bump,
-            // or can fall back to the legacy path for uninstall.
+            DebugWindow.Log($"[Migration] Pass complete. Migrated={migratedCount}, Skipped/Failed={failedCount}.");
+
+            // Keep the previous stamp when any game failed: migration only runs when the stamp
+            // differs from the current app version, so stamping here would postpone those games
+            // until the *next* version bump (or leave them on the legacy uninstall path).
+            if (failedCount > 0)
+            {
+                DebugWindow.Log("[Migration] Leaving LastMigratedAppVersion unchanged so failed games are retried next launch.");
+                return;
+            }
+
             config.LastMigratedAppVersion = App.AppVersion;
             _componentService.SaveConfiguration();
-
-            DebugWindow.Log($"[Migration] Pass complete. Migrated={migratedCount}, Skipped/Failed={failedCount}.");
         }
 
         // ── Private ───────────────────────────────────────────────────────────────

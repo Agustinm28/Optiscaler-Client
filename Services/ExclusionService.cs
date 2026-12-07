@@ -79,15 +79,9 @@ public class ExclusionService
                     list = new List<ScanExclusion>();
                     foreach (var item in arr.EnumerateArray())
                     {
-                        // PathRegex used to be dropped here, so a regex rule only ever worked in the
-                        // built-in defaults. An invalid pattern is skipped rather than kept: IsExcluded
-                        // would otherwise throw on every game and abort the whole scan.
+                        // Invalid patterns are filtered out by CompileRegex below instead of being
+                        // validated here and compiled a second time at the end of Load().
                         var regexPattern = item.TryGetProperty("PathRegex", out var r) ? r.GetString() ?? "" : "";
-                        if (!string.IsNullOrWhiteSpace(regexPattern))
-                        {
-                            try { _ = new Regex(regexPattern, RegexOptions.Compiled | RegexOptions.IgnoreCase); }
-                            catch (ArgumentException) { regexPattern = ""; }
-                        }
 
                         list.Add(new ScanExclusion
                         {
@@ -105,27 +99,25 @@ public class ExclusionService
             list = DefaultExclusions();
         }
 
-        // Compile/store regex instances once, with the required options.
-        _regexes = new List<Regex?>(list.Count);
-        foreach (var rule in list)
-        {
-            if (string.IsNullOrWhiteSpace(rule.PathRegex))
-            {
-                _regexes.Add(null);
-                continue;
-            }
-
-            try
-            {
-                _regexes.Add(new Regex(rule.PathRegex!, RegexOptions.Compiled | RegexOptions.IgnoreCase));
-            }
-            catch (ArgumentException)
-            {
-                _regexes.Add(null);
-            }
-        }
-
+        // Compile each rule exactly once and keep the instance for IsExcluded().
+        _regexes = list.Select(rule => CompileRegex(rule.PathRegex)).ToList();
         return list;
+    }
+
+    private static Regex? CompileRegex(string? pattern)
+    {
+        if (string.IsNullOrWhiteSpace(pattern)) return null;
+        try
+        {
+            return new Regex(pattern, RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        }
+        catch (ArgumentException ex)
+        {
+            // An invalid pattern must be skipped rather than kept: IsExcluded would otherwise
+            // throw on every game and abort the whole scan.
+            System.Diagnostics.Debug.WriteLine($"[ExclusionService] Invalid PathRegex '{pattern}': {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>

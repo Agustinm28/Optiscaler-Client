@@ -23,6 +23,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Views;
 
@@ -189,16 +190,21 @@ namespace OptiscalerClient.Services
         /// </summary>
         public bool BackupFile(string storeKey, string gameDir, string relativePath)
         {
-            var src = Path.Combine(gameDir, relativePath);
+            if (!SafePath.TryResolveUnderRoot(gameDir, relativePath, out var src) ||
+                !SafePath.TryResolveUnderRoot(GetFilesDir(storeKey), relativePath, out var dst))
+            {
+                DebugWindow.Log($"[BackupStore] Refusing unsafe backup path '{relativePath}' for '{gameDir}'.");
+                return false;
+            }
+
             if (!File.Exists(src))
                 return false;
 
-            var dst = Path.Combine(GetFilesDir(storeKey), relativePath);
             var dstDir = Path.GetDirectoryName(dst);
             if (!string.IsNullOrEmpty(dstDir))
-                Directory.CreateDirectory(dstDir);
+                Directory.CreateDirectory(dstDir!);
 
-            File.Copy(src, dst, overwrite: true);
+            File.Copy(src!, dst!, overwrite: true);
             return true;
         }
 
@@ -211,16 +217,21 @@ namespace OptiscalerClient.Services
         public bool RestoreFile(string storeKey, string gameDir, string relativePath, string? backupRelativePath = null)
         {
             var effectiveRelative = string.IsNullOrWhiteSpace(backupRelativePath) ? relativePath : backupRelativePath;
-            var src = Path.Combine(GetFilesDir(storeKey), effectiveRelative);
+            if (!SafePath.TryResolveUnderRoot(GetFilesDir(storeKey), effectiveRelative, out var src) ||
+                !SafePath.TryResolveUnderRoot(gameDir, relativePath, out var dst))
+            {
+                DebugWindow.Log($"[BackupStore] Refusing unsafe restore path '{relativePath}' / '{effectiveRelative}' for '{gameDir}'.");
+                return false;
+            }
+
             if (!File.Exists(src))
                 return false;
 
-            var dst = Path.Combine(gameDir, relativePath);
             var dstDir = Path.GetDirectoryName(dst);
             if (!string.IsNullOrEmpty(dstDir) && !Directory.Exists(dstDir))
-                Directory.CreateDirectory(dstDir);
+                Directory.CreateDirectory(dstDir!);
 
-            File.Copy(src, dst, overwrite: true);
+            File.Copy(src!, dst!, overwrite: true);
             return true;
         }
 
@@ -254,9 +265,9 @@ namespace OptiscalerClient.Services
 
             foreach (var artifactName in knownArtifactNames)
             {
-                // Handle sub-paths like plugins\OptiPatcher.asi
-                var fullPath = Path.Combine(gameDir, artifactName);
-                if (!File.Exists(fullPath))
+                // Handle sub-paths like plugins\OptiPatcher.asi, but never let a profile-provided
+                // artifact name point outside the game directory.
+                if (!SafePath.TryResolveUnderRoot(gameDir, artifactName, out var fullPath) || !File.Exists(fullPath))
                     continue;
 
                 if (_unambiguousResidueNames.Contains(Path.GetFileName(artifactName)))
@@ -331,19 +342,24 @@ namespace OptiscalerClient.Services
             var copiedCount = 0;
             foreach (var relativePath in filesToCopy)
             {
-                var src = Path.Combine(legacyBackupDir, relativePath);
+                if (!SafePath.TryResolveUnderRoot(legacyBackupDir, relativePath, out var src) ||
+                    !SafePath.TryResolveUnderRoot(filesDir, relativePath, out var dst))
+                {
+                    DebugWindow.Log($"[BackupStore][Migration] Skipping unsafe path '{relativePath}' from '{legacyManifestPath}'.");
+                    continue;
+                }
+
                 if (!File.Exists(src))
                     continue;
 
-                var dst = Path.Combine(filesDir, relativePath);
                 var dstDir = Path.GetDirectoryName(dst);
                 if (!string.IsNullOrEmpty(dstDir))
                     Directory.CreateDirectory(dstDir);
 
-                File.Copy(src, dst, overwrite: true);
+                File.Copy(src!, dst!, overwrite: true);
 
                 // Verify copy
-                if (new FileInfo(dst).Length != new FileInfo(src).Length)
+                if (new FileInfo(dst!).Length != new FileInfo(src!).Length)
                     throw new IOException($"[BackupStore][Migration] Size mismatch after copying '{relativePath}'");
 
                 copiedCount++;

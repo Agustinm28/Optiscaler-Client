@@ -17,7 +17,9 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Threading.Tasks;
 using OptiscalerClient.Models;
+using OptiscalerClient.Views;
 
 namespace OptiscalerClient.Services
 {
@@ -30,6 +32,7 @@ namespace OptiscalerClient.Services
     {
         private static readonly object _lock = new();
         private static volatile HttpClient _httpClient = BuildClient(null);
+        private static NetworkConfig? _currentConfig;
 
         /// <summary>Returns the shared <see cref="HttpClient"/> configured with the current proxy settings.</summary>
         public static HttpClient GetHttpClient()
@@ -42,19 +45,54 @@ namespace OptiscalerClient.Services
 
         /// <summary>
         /// Reconfigures the shared <see cref="HttpClient"/> with the provided <paramref name="config"/>.
-        /// The old client is disposed after the swap. In-flight requests on the old client may fail.
+        /// Repeated calls with identical settings are no-ops (services read config in many places).
+        /// The replaced client is disposed on a delay so in-flight requests — including long
+        /// streamed downloads — can finish against the old proxy instead of being aborted.
         /// </summary>
         public static void Configure(NetworkConfig config)
         {
-            var newClient = BuildClient(config);
-            HttpClient oldClient;
             lock (_lock)
             {
-                oldClient = _httpClient;
-                _httpClient = newClient;
+                if (_currentConfig != null && IsSameConfig(_currentConfig, config))
+                    return;
+
+                var previousClient = _httpClient;
+                _httpClient = BuildClient(config);
+                RetireClient(previousClient);
+                _currentConfig = new NetworkConfig
+                {
+                    UseSystemProxy = config.UseSystemProxy,
+                    ProxyType = config.ProxyType,
+                    ProxyHost = config.ProxyHost,
+                    ProxyPort = config.ProxyPort,
+                    ProxyRequiresAuth = config.ProxyRequiresAuth,
+                    ProxyUsername = config.ProxyUsername,
+                    ProxyPassword = config.ProxyPassword
+                };
             }
-            oldClient.Dispose();
         }
+
+        /// <summary>
+        /// HttpClient.Timeout is 30s for headers, but downloads use ResponseHeadersRead and can
+        /// stream much longer. Ten minutes is enough of a grace period to avoid disposing a client
+        /// that still has an active download, while still releasing its handler and connection pool.
+        /// </summary>
+        private static void RetireClient(HttpClient client) => _ = DisposeAfterDelayAsync(client);
+
+        private static async Task DisposeAfterDelayAsync(HttpClient client)
+        {
+            await Task.Delay(TimeSpan.FromMinutes(10)).ConfigureAwait(false);
+            try { client.Dispose(); } catch { }
+        }
+
+        private static bool IsSameConfig(NetworkConfig a, NetworkConfig b) =>
+            a.UseSystemProxy == b.UseSystemProxy &&
+            a.ProxyPort == b.ProxyPort &&
+            a.ProxyRequiresAuth == b.ProxyRequiresAuth &&
+            string.Equals(a.ProxyType, b.ProxyType, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(a.ProxyHost, b.ProxyHost, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(a.ProxyUsername, b.ProxyUsername, StringComparison.Ordinal) &&
+            string.Equals(a.ProxyPassword, b.ProxyPassword, StringComparison.Ordinal);
 
         private static HttpClient BuildClient(NetworkConfig? config)
         {
@@ -68,11 +106,11 @@ namespace OptiscalerClient.Services
                 && !string.IsNullOrWhiteSpace(config.ProxyHost)
                 && config.ProxyPort.HasValue)
             {
+                var scheme = string.Equals(config.ProxyType, "SOCKS5", StringComparison.OrdinalIgnoreCase)
+                    ? "socks5"
+                    : "http";
                 try
                 {
-                    var scheme = string.Equals(config.ProxyType, "SOCKS5", StringComparison.OrdinalIgnoreCase)
-                        ? "socks5"
-                        : "http";
                     var proxyUri = new Uri($"{scheme}://{config.ProxyHost}:{config.ProxyPort}");
                     var proxy = new WebProxy(proxyUri);
                     if (config.ProxyRequiresAuth && !string.IsNullOrEmpty(config.ProxyUsername))
@@ -84,9 +122,11 @@ namespace OptiscalerClient.Services
                     handler.Proxy = proxy;
                     handler.UseProxy = true;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Invalid proxy settings — fall back to system proxy silently.
+                    // Invalid proxy settings — tell the user via the diagnostic log instead of
+                    // silently ignoring a setting they explicitly configured.
+                    DebugWindow.Log($"[Network] Invalid proxy configuration ({scheme}://{config.ProxyHost}:{config.ProxyPort}): {ex.Message}. Falling back to system proxy.");
                     handler.UseProxy = true;
                 }
             }

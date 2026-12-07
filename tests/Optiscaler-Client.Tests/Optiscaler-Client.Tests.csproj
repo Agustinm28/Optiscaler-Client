@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Optiscaler-Client.Tests</AssemblyName>
+    <RootNamespace>OptiscalerClient.Tests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <!-- Link the pure BCL-only helpers instead of referencing the Avalonia app project, so the
+       test assembly stays small and runs on any platform without a display server. -->
+  <ItemGroup>
+    <Compile Include="../../Helpers/SafePath.cs" Link="Helpers/SafePath.cs" />
+    <Compile Include="../../Helpers/AppVersionLabel.cs" Link="Helpers/AppVersionLabel.cs" />
+    <Compile Include="../../Helpers/VersionComparer.cs" Link="Helpers/VersionComparer.cs" />
+  </ItemGroup>
+</Project>

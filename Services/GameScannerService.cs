@@ -54,8 +54,12 @@ public class GameScannerService
             _lutrisScanner = new LutrisScanner();
         }
 
-        // config.json lives next to the executable (copied by the build)
-        var configPath = Path.Combine(AppContext.BaseDirectory, "config.json");
+        // The install-dir config.json is only the shipped template. The effective exclusion
+        // list lives in the AppData config the user actually edits (see ComponentManagementService).
+        // Fall back to the template only on a fresh install before that config has been created.
+        var appDataConfig = Path.Combine(AppPaths.GetAppDataRoot(), "config.json");
+        var templateConfig = Path.Combine(AppContext.BaseDirectory, "config.json");
+        var configPath = File.Exists(appDataConfig) ? appDataConfig : templateConfig;
         _exclusions = new ExclusionService(configPath);
     }
 

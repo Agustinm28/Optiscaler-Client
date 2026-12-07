@@ -26,6 +26,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Views;
 using static OptiscalerClient.Helpers.HttpRetryHelper;
@@ -347,31 +348,73 @@ namespace OptiscalerClient.Services
                 throw new FileNotFoundException("The fork's tar.gz is not cached for this version. Download it first.", tarPath);
 
             var destDir = Path.Combine(gameDir, ExtractedFolderName);
-            if (Directory.Exists(destDir)) Directory.Delete(destDir, recursive: true);
-            Directory.CreateDirectory(destDir);
+            var stagingDir = Path.Combine(gameDir, $"{ExtractedFolderName}.staging-{Guid.NewGuid():N}");
 
-            using var fileStream = File.OpenRead(tarPath);
-            using var gzipStream = new GZipStream(fileStream, CompressionMode.Decompress);
-            TarFile.ExtractToDirectory(gzipStream, destDir, overwriteFiles: true);
-
-            DebugWindow.Log($"[DlssNrLinuxWrapper] Extracted {tarPath} -> {destDir}");
-            // The tarball's own top-level entries are already named "dlssnr-linux-portable/..." (see
-            // this project's context/dlssnr-on-amd-linux-setup.md), so extracting it INTO that same
-            // folder name nests it one level deeper than intended — flatten it back out.
-            var nested = Path.Combine(destDir, ExtractedFolderName);
-            if (Directory.Exists(nested))
+            try
             {
-                foreach (var entry in Directory.GetFileSystemEntries(nested))
+                // Reject a bad archive before deleting the existing installation.
+                using (var validateStream = File.OpenRead(tarPath))
+                using (var validateGzip = new GZipStream(validateStream, CompressionMode.Decompress))
+                using (var reader = new TarReader(validateGzip))
                 {
-                    var name = Path.GetFileName(entry);
-                    var target = Path.Combine(destDir, name);
-                    if (Directory.Exists(entry)) Directory.Move(entry, target);
-                    else File.Move(entry, target, overwrite: true);
-                }
-                Directory.Delete(nested, recursive: true);
-            }
+                    while (reader.GetNextEntry() is { } entry)
+                    {
+                        if (!SafePath.TryResolveUnderRoot(stagingDir, entry.Name, out _))
+                            throw new InvalidDataException($"[DlssNrLinuxWrapper] Tar entry '{entry.Name}' escapes the extraction directory.");
 
-            return destDir;
+                        // A link entry can escape through its target even when its own name is fine.
+                        // Match .NET's own resolution rules: a symlink target is relative to the link's
+                        // directory, a hard link target to the extraction root. Containment must be
+                        // checked against the extraction root in both cases — a relative link such as
+                        // "bin/run -> ../lib/libx.so" stays inside the archive and is valid.
+                        if (entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
+                        {
+                            var linkBase = entry.EntryType == TarEntryType.SymbolicLink
+                                ? Path.Combine(stagingDir, Path.GetDirectoryName(entry.Name) ?? string.Empty)
+                                : stagingDir;
+                            if (!SafePath.TryResolveUnderRoot(linkBase, entry.LinkName, out var linkTarget) ||
+                                !SafePath.IsUnderRoot(stagingDir, linkTarget!))
+                            {
+                                throw new InvalidDataException($"[DlssNrLinuxWrapper] Tar link '{entry.Name}' points outside the extraction directory.");
+                            }
+                        }
+                    }
+                }
+
+                Directory.CreateDirectory(stagingDir);
+                using (var fileStream = File.OpenRead(tarPath))
+                using (var gzipStream = new GZipStream(fileStream, CompressionMode.Decompress))
+                    TarFile.ExtractToDirectory(gzipStream, stagingDir, overwriteFiles: true);
+
+                // The tarball's own top-level entries are already named "dlssnr-linux-portable/..."
+                // (see this project's context/dlssnr-on-amd-linux-setup.md), so extracting it INTO that
+                // same folder name nests it one level deeper than intended — flatten it back out.
+                var nested = Path.Combine(stagingDir, ExtractedFolderName);
+                if (Directory.Exists(nested))
+                {
+                    foreach (var entry in Directory.GetFileSystemEntries(nested))
+                    {
+                        var name = Path.GetFileName(entry);
+                        var target = Path.Combine(stagingDir, name);
+                        if (Directory.Exists(entry)) Directory.Move(entry, target);
+                        else File.Move(entry, target, overwrite: true);
+                    }
+                    Directory.Delete(nested, recursive: true);
+                }
+
+                if (Directory.Exists(destDir)) Directory.Delete(destDir, recursive: true);
+                Directory.Move(stagingDir, destDir);
+
+                DebugWindow.Log($"[DlssNrLinuxWrapper] Extracted {tarPath} -> {destDir}");
+                return destDir;
+            }
+            finally
+            {
+                if (Directory.Exists(stagingDir))
+                {
+                    try { Directory.Delete(stagingDir, recursive: true); } catch { }
+                }
+            }
         }
 
         // ── Proton/Wine runner discovery ────────────────────────────────────────────────

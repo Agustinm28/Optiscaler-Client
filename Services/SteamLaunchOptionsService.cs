@@ -95,7 +95,23 @@ namespace OptiscalerClient.Services
 
                     var backup = file + ".optiscaler-client.bak";
                     if (!File.Exists(backup)) File.Copy(file, backup);
-                    File.WriteAllText(file, newText, new UTF8Encoding(false));
+
+                    // Steam rewrites localconfig.vdf on exit; a torn write would corrupt it.
+                    // Write a sibling temp file first and swap it in atomically.
+                    var tmp = file + ".optiscaler-client.tmp";
+                    try
+                    {
+                        File.WriteAllText(tmp, newText, new UTF8Encoding(false));
+                        File.Move(tmp, file, overwrite: true);
+                    }
+                    finally
+                    {
+                        if (File.Exists(tmp))
+                        {
+                            try { File.Delete(tmp); } catch { }
+                        }
+                    }
+
                     DebugWindow.Log($"[SteamLaunchOptions] {file}: app {appId} launch options '{current}' -> '{updated}'.");
                     written = true;
                 }

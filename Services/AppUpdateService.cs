@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using OptiscalerClient.Helpers;
 using OptiscalerClient.Models;
 using OptiscalerClient.Views;
 
@@ -21,35 +22,6 @@ namespace OptiscalerClient.Services
         public AppUpdateService(ComponentManagementService componentService)
         {
             _componentService = componentService;
-        }
-
-        private static async Task<HttpResponseMessage> GetWithRetryAsync(
-            HttpClient client, string url,
-            int maxRetries = 3, int timeoutSeconds = 30,
-            CancellationToken cancellationToken = default)
-        {
-            int[] backoff = { 1000, 3000, 7000 };
-            Exception? lastEx = null;
-            for (int attempt = 0; attempt <= maxRetries; attempt++)
-            {
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-                try
-                {
-                    return await client.GetAsync(url, cts.Token);
-                }
-                catch (Exception ex) when (ex is HttpRequestException
-                    || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
-                {
-                    lastEx = ex is OperationCanceledException
-                        ? new TimeoutException($"Request timed out after {timeoutSeconds}s (attempt {attempt + 1})")
-                        : ex;
-                    DebugWindow.Log($"[HTTP] Attempt {attempt + 1}/{maxRetries + 1} failed: {lastEx.Message}");
-                }
-                if (attempt < maxRetries)
-                    await Task.Delay(backoff[Math.Min(attempt, backoff.Length - 1)], cancellationToken);
-            }
-            throw lastEx!;
         }
 
         /// <summary>
@@ -72,7 +44,7 @@ namespace OptiscalerClient.Services
                 var url = $"https://api.github.com/repos/{repo.RepoOwner}/{repo.RepoName}/releases/latest";
                 DebugWindow.Log($"[AppUpdate] Fetching latest App version from: {url}");
 
-                var response = await GetWithRetryAsync(_httpClient, url);
+                var response = await HttpRetryHelper.GetWithRetryAsync(() => _httpClient, url);
                 if (!response.IsSuccessStatusCode)
                 {
                     DebugWindow.Log($"[AppUpdate] API Error: {response.StatusCode} ({(int)response.StatusCode})");
@@ -86,59 +58,37 @@ namespace OptiscalerClient.Services
                 if (doc.RootElement.TryGetProperty("tag_name", out var tagProp))
                 {
                     var versionTag = tagProp.GetString() ?? string.Empty;
-                    LatestVersion = versionTag.StartsWith("v", StringComparison.OrdinalIgnoreCase)
-                        ? versionTag.Substring(1)
-                        : versionTag;
+                    LatestVersion = AppVersionLabel.Normalize(versionTag);
 
                     if (doc.RootElement.TryGetProperty("body", out var bodyProp))
                         ReleaseNotes = bodyProp.GetString();
 
                     // More robust way to get current version
-                    string currentVersionStr = typeof(AppUpdateService).Assembly
-                        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-                        .InformationalVersion ?? "0.0.0.0";
-
-                    // Cleanup version string (remove common git suffixes like +...)
-                    if (currentVersionStr.Contains("+")) currentVersionStr = currentVersionStr.Split('+')[0];
-                    if (currentVersionStr.StartsWith("v", StringComparison.OrdinalIgnoreCase)) currentVersionStr = currentVersionStr.Substring(1);
+                    string currentVersionStr = AppVersionLabel.Normalize(
+                        typeof(AppUpdateService).Assembly
+                            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+                            .InformationalVersion ?? "0.0.0.0");
 
                     if (string.IsNullOrEmpty(LatestVersion)) return false;
-
-                    // Normalize LatestVersion too (remove prefixes like 'OptiscalerClient-' or 'v')
-                    if (LatestVersion.StartsWith("OptiscalerClient-", StringComparison.OrdinalIgnoreCase))
-                        LatestVersion = LatestVersion.Substring("OptiscalerClient-".Length);
-                    if (LatestVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase))
-                        LatestVersion = LatestVersion.Substring(1);
 
                     // Support for comparison logs
                     var logMsg = $"[AppUpdate] Normalized: Current='{currentVersionStr}', Latest='{LatestVersion}'";
                     DebugWindow.Log(logMsg);
 
-                    if (Version.TryParse(currentVersionStr, out var currentVer) && Version.TryParse(LatestVersion, out var newVer))
-                    {
-                        var parseMsg = $"[AppUpdate] Parsed versions: Current='{currentVer}', New='{newVer}'";
-                        DebugWindow.Log(parseMsg);
-
-                        if (newVer > currentVer)
-                        {
-                            var updateMsg = $"[AppUpdate] Detected UPDATE: {newVer} > {currentVer}";
-                            DebugWindow.Log(updateMsg);
-                            return true;
-                        }
-                    }
-                    else
-                    {
-                        var fallbackMsg = $"[AppUpdate] Fallback (non-SEMVER) comparison: '{LatestVersion}' != '{currentVersionStr}'";
-                        DebugWindow.Log(fallbackMsg);
-                        if (LatestVersion != currentVersionStr)
-                            return true;
-                    }
+                    // Use the app's shared comparer so prerelease tags (e.g. 1.0.9-pre) are
+                    // correctly ranked below the matching stable release. A tag that cannot be
+                    // compared is not an update — never report one just because strings differ.
+                    var comparison = VersionComparer.Instance.Compare(LatestVersion, currentVersionStr);
+                    DebugWindow.Log($"[AppUpdate] Comparison result: '{LatestVersion}' vs '{currentVersionStr}' = {comparison}");
+                    if (comparison > 0)
+                        return true;
                 }
             }
             catch (Exception ex)
             {
-                string errorMsg = $"[AppUpdate] FATAL ERROR: {ex.Message}";
-                DebugWindow.Log(errorMsg);
+                // Without this, a failed check is indistinguishable from "no update available".
+                IsError = true;
+                DebugWindow.Log($"[AppUpdate] Update check failed: {ex.Message}");
             }
             return false;
         }
