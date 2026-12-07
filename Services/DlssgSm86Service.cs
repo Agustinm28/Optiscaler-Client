@@ -74,6 +74,10 @@ namespace OptiscalerClient.Services
         /// <summary>Removes the mod and restores anything it replaced. Files changed since install are left
         /// alone and reported; <paramref name="keepModifiedIni"/> decides that for the INI.</summary>
         DlssgSm86UninstallResult Uninstall(Game game, bool keepModifiedIni);
+
+        /// <summary>Same as <see cref="Uninstall"/>, but also reports originals that could not be
+        /// restored. The backup store is kept on disk whenever that list is not empty.</summary>
+        DlssgSm86UninstallOutcome UninstallWithOutcome(Game game, bool keepModifiedIni);
     }
 
     /// <summary>Thrown by <see cref="IDlssgSm86Service.InstallAsync"/> when the game turned out to be blocked
@@ -177,6 +181,15 @@ namespace OptiscalerClient.Services
 
         internal static string GetString(string key, string fallback) =>
             Application.Current?.TryFindResource(key, out var value) == true && value is string text ? text : fallback;
+    }
+
+    /// <summary>Uninstall outcome that also tells the caller which originals could not be restored,
+    /// so it knows the backup store was deliberately kept on disk for a retry.</summary>
+    public sealed record DlssgSm86UninstallOutcome(
+        IReadOnlyList<string> KeptModifiedFiles,
+        IReadOnlyList<string> FailedRestores)
+    {
+        public bool BackupRetained => FailedRestores.Count > 0;
     }
 
     [SupportedOSPlatform("windows")]
@@ -491,7 +504,16 @@ namespace OptiscalerClient.Services
                 var priorIniPath = Path.Combine(prior.InstalledGameDirectory ?? targetDir, DlssgSm86Records.IniFileName);
                 if (DlssgSm86Records.IsCommitted(prior) && File.Exists(priorIniPath))
                     carried = DlssgSm86Ini.ReadAll(priorIniPath);
-                UninstallRecord(store, storeKey, prior, keepModifiedIni: false);
+
+                var priorOutcome = UninstallRecord(store, storeKey, prior, keepModifiedIni: false);
+                if (!RestoreSafety.CanDeleteBackup(priorOutcome.FailedRestores))
+                {
+                    // Starting the new install now would overwrite the prior manifest/backups that
+                    // are still the only copy of these originals. Leave everything as-is and abort.
+                    throw new InvalidOperationException(
+                        "Could not restore the previous dlssg_for_sm86 install; its backup was kept. Retry after closing the game. Failed: " +
+                        string.Join(", ", priorOutcome.FailedRestores));
+                }
             }
 
             var proxyNames = files.Where(f => f.IsProxy).Select(f => f.Name).ToList();
@@ -581,17 +603,32 @@ namespace OptiscalerClient.Services
             catch (Exception ex)
             {
                 DebugWindow.Log($"[DlssgSm86] Install failed, rolling back: {ex.Message}");
+                var failedRollbackPaths = new List<string>();
                 foreach (var path in staged.Concat(created.Select(name => Path.Combine(targetDir, name))))
                 {
                     try { DeleteFileWithRetry(path); }
-                    catch { /* logged; keep rolling back the rest */ }
+                    catch (Exception deleteEx)
+                    {
+                        failedRollbackPaths.Add(path);
+                        DebugWindow.Log($"[DlssgSm86] Rollback could not delete '{path}': {deleteEx.Message}");
+                    }
                 }
-                foreach (var name in replaced)
+
+                failedRollbackPaths.AddRange(RestoreSafety.RestoreAll(replaced, name =>
                 {
-                    try { store.RestoreFile(storeKey, targetDir, name); }
-                    catch (Exception restoreEx) { DebugWindow.Log($"[DlssgSm86] Rollback could not restore '{name}': {restoreEx.Message}"); }
-                }
-                store.DeleteBackup(storeKey);
+                    try { return store.RestoreFile(storeKey, targetDir, name); }
+                    catch (Exception restoreEx)
+                    {
+                        DebugWindow.Log($"[DlssgSm86] Rollback could not restore '{name}': {restoreEx.Message}");
+                        throw;
+                    }
+                }));
+
+                if (RestoreSafety.CanDeleteBackup(failedRollbackPaths))
+                    store.DeleteBackup(storeKey);
+                else
+                    DebugWindow.Log($"[DlssgSm86] Backup store KEPT after failed rollback: {string.Join(", ", failedRollbackPaths)}");
+
                 throw;
             }
         }
@@ -636,14 +673,24 @@ namespace OptiscalerClient.Services
 
         public DlssgSm86UninstallResult Uninstall(Game game, bool keepModifiedIni)
         {
+            var outcome = UninstallWithOutcome(game, keepModifiedIni);
+            if (outcome.BackupRetained)
+                DebugWindow.Log($"[DlssgSm86] Backup store kept because {outcome.FailedRestores.Count} path(s) could not be restored: {string.Join(", ", outcome.FailedRestores)}");
+            return new DlssgSm86UninstallResult(outcome.KeptModifiedFiles);
+        }
+
+        /// <summary>Same as <see cref="Uninstall"/>, but reports which originals failed to restore.
+        /// The backup store is kept on disk in that case instead of being deleted.</summary>
+        public DlssgSm86UninstallOutcome UninstallWithOutcome(Game game, bool keepModifiedIni)
+        {
             var store = _backupStore;
             var record = DlssgSm86Records.Load(store, game);
             if (record == null)
-                return new DlssgSm86UninstallResult(Array.Empty<string>());
+                return new DlssgSm86UninstallOutcome(Array.Empty<string>(), Array.Empty<string>());
 
-            var kept = UninstallRecord(store, DlssgSm86Records.StoreKey(game), record, keepModifiedIni);
+            var outcome = UninstallRecord(store, DlssgSm86Records.StoreKey(game), record, keepModifiedIni);
             RefreshGame(game);
-            return new DlssgSm86UninstallResult(kept);
+            return outcome;
         }
 
         /// <summary>
@@ -654,14 +701,18 @@ namespace OptiscalerClient.Services
         /// leftovers, then drops the record. %LOCALAPPDATA%\DlssgSm86 (the mod's own runtime cache) is
         /// left alone, as upstream recommends.
         /// </summary>
-        private static List<string> UninstallRecord(BackupStoreService store, string storeKey, InstallationManifest record, bool keepModifiedIni)
+        private static DlssgSm86UninstallOutcome UninstallRecord(BackupStoreService store, string storeKey, InstallationManifest record, bool keepModifiedIni)
         {
             var kept = new List<string>();
+            var failedRestores = new List<string>();
             var targetDir = record.InstalledGameDirectory;
             if (string.IsNullOrEmpty(targetDir) || !Directory.Exists(targetDir))
             {
-                store.DeleteBackup(storeKey);
-                return kept;
+                // The originals cannot be put back, so the backup (and its manifest) must survive
+                // for a later retry instead of being deleted along with the only remaining copy.
+                failedRestores.Add(targetDir ?? string.Empty);
+                DebugWindow.Log($"[DlssgSm86] Game directory missing; backup kept for '{storeKey}'.");
+                return new DlssgSm86UninstallOutcome(kept, failedRestores);
             }
 
             bool IsUnchanged(ManifestFileRecord entry, string path) =>
@@ -680,8 +731,15 @@ namespace OptiscalerClient.Services
             foreach (var entry in record.FilesCreated)
             {
                 var path = Path.Combine(targetDir, entry.RelativePath);
-                if (File.Exists(path) && ShouldRemove(entry, path))
-                    DeleteFileWithRetry(path);
+                if (!File.Exists(path) || !ShouldRemove(entry, path))
+                    continue;
+
+                try { DeleteFileWithRetry(path); }
+                catch (Exception ex)
+                {
+                    failedRestores.Add(entry.RelativePath);
+                    DebugWindow.Log($"[DlssgSm86] Could not delete '{entry.RelativePath}': {ex.Message}");
+                }
             }
 
             foreach (var entry in record.FilesOverwritten)
@@ -689,19 +747,35 @@ namespace OptiscalerClient.Services
                 var path = Path.Combine(targetDir, entry.RelativePath);
                 if (File.Exists(path) && !ShouldRemove(entry, path))
                     continue;
-                try
+
+                failedRestores.AddRange(RestoreSafety.RestoreAll([entry.RelativePath], relativePath =>
                 {
-                    if (!store.RestoreFile(storeKey, targetDir, entry.RelativePath, entry.BackupRelativePath))
-                        DebugWindow.Log($"[DlssgSm86] No backup to restore for '{entry.RelativePath}'.");
-                }
-                catch (Exception ex) { DebugWindow.Log($"[DlssgSm86] Could not restore '{entry.RelativePath}': {ex.Message}"); }
+                    try
+                    {
+                        if (store.RestoreFile(storeKey, targetDir, relativePath, entry.BackupRelativePath))
+                            return true;
+
+                        DebugWindow.Log($"[DlssgSm86] No backup to restore for '{relativePath}'.");
+                        return false;
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugWindow.Log($"[DlssgSm86] Could not restore '{relativePath}': {ex.Message}");
+                        throw;
+                    }
+                }));
             }
 
             // An interrupted install can leave staged copies behind.
             foreach (var name in DlssgSm86Records.ProxyNames.Append(DlssgSm86Records.IniFileName))
             {
                 var tmp = Path.Combine(targetDir, name + TempSuffix);
-                if (File.Exists(tmp)) DeleteFileWithRetry(tmp);
+                try { if (File.Exists(tmp)) DeleteFileWithRetry(tmp); }
+                catch (Exception ex)
+                {
+                    failedRestores.Add(name + TempSuffix);
+                    DebugWindow.Log($"[DlssgSm86] Could not delete staged copy '{name + TempSuffix}': {ex.Message}");
+                }
             }
 
             // Runtime output only the mod writes (default [Logging] Directory=dlssg_sm86\logs), removed
@@ -719,9 +793,17 @@ namespace OptiscalerClient.Services
                 catch (Exception ex) { DebugWindow.Log($"[DlssgSm86] Could not remove the mod's logs: {ex.Message}"); }
             }
 
-            store.DeleteBackup(storeKey);
-            DebugWindow.Log($"[DlssgSm86] Uninstalled from '{targetDir}'" + (kept.Count > 0 ? $", kept modified: {string.Join(", ", kept)}" : ""));
-            return kept;
+            if (RestoreSafety.CanDeleteBackup(failedRestores))
+            {
+                store.DeleteBackup(storeKey);
+                DebugWindow.Log($"[DlssgSm86] Uninstalled from '{targetDir}'" + (kept.Count > 0 ? $", kept modified: {string.Join(", ", kept)}" : ""));
+            }
+            else
+            {
+                DebugWindow.Log($"[DlssgSm86] Backup store KEPT: {failedRestores.Count} path(s) could not be restored: {string.Join(", ", failedRestores)}");
+            }
+
+            return new DlssgSm86UninstallOutcome(kept, failedRestores);
         }
 
         // ── Helpers ──────────────────────────────────────────────────────────────
