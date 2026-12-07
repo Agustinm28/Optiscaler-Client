@@ -57,7 +57,20 @@ One-sentence summary of the release.
 ```
 
 A version bump without a matching block will fail CI at PR time and block the release at merge
-time.
+time. Both the PR check and the release workflow call `scripts/check-changelog.sh`, so the marker
+and the `# What's Changed` / `# Changelog` headings are validated by the same rules. Run
+`bash scripts/check-changelog.sh` locally to check the current version before pushing.
+
+## Release artifacts
+
+Each release publishes a `SHA256SUMS` file next to the downloadable archives and AppImage. After
+downloading the assets into one directory, verify them with `sha256sum -c SHA256SUMS`. The release
+workflow generates that file from `dist/*` before uploading the assets.
+
+## Release permissions
+
+The release workflow only grants `contents: write` to the `release` job that pushes the tag and
+creates the GitHub release. Every other job runs with `contents: read`.
 
 ## Tests
 
