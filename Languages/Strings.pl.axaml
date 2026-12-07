@@ -1174,4 +1174,9 @@ Ta wersja nie jest dostępna do pobrania. Sprawdź połączenie internetowe i sp
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — nieoficjalne, eksperymentalne, na własne ryzyko</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">Brak zbuforowanych wersji DLSS FG dla RTX 20/30.</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · runtime {1}</x:String>
+    <x:String x:Key="TxtAdd">Dodaj</x:String>
+    <x:String x:Key="TxtProfileSavedToast">Profil został utworzony i wybrany.</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">Nie udało się zainstalować moda danielblnc.</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">Emuluje API Nvidii na GPU AMD/Intel, aby gry mogły używać Nvidia Reflex, tłumaczonego na AMD Anti-Lag 2 lub LatencyFleX. Niektóre konfiguracje generowania klatek go wymagają.&#10;&#10;Widoczne tylko dla wersji OptiScalera starszych niż 0.9 lub własnych kompilacji; nowsze wersje już go zawierają.</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">Mod Nukema (dlssg-to-fsr3), który zastępuje DLSS Frame Generation przez FSR 3 Frame Generation, aby gry z DLSS-G mogły używać generowania klatek na każdym GPU.&#10;&#10;Widoczne tylko dla wersji OptiScalera starszych niż 0.9 lub własnych kompilacji; nowsze wersje już go zawierają.</x:String>
 </ResourceDictionary>

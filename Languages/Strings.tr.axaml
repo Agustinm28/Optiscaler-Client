@@ -1168,4 +1168,9 @@ Bu sürüm indirilemez. İnternet bağlantınızı kontrol edip daha sonra tekra
     <x:String x:Key="TxtDlssgSm86BadgeTooltip">sdli1995/dlssg_for_sm86 — resmi değil, deneysel, sorumluluk size ait</x:String>
     <x:String x:Key="TxtDlssgSm86CacheEmpty">Önbellekte DLSS FG for RTX 20/30 derlemesi yok.</x:String>
     <x:String x:Key="TxtDlssgSm86CacheItem">v{0} · çalışma zamanı {1}</x:String>
+    <x:String x:Key="TxtAdd">Ekle</x:String>
+    <x:String x:Key="TxtProfileSavedToast">Profil başarıyla oluşturuldu ve seçildi.</x:String>
+    <x:String x:Key="TxtSetupNrDanielInstallFailed">danielblnc modu yüklenemedi.</x:String>
+    <x:String x:Key="TxtTooltipFakenvapi">AMD/Intel GPU'larda Nvidia API'sini taklit ederek oyunların AMD Anti-Lag 2 veya LatencyFleX'e çevrilen Nvidia Reflex'i kullanmasını sağlar. Bazı kare oluşturma kurulumları buna ihtiyaç duyar.&#10;&#10;Yalnızca 0.9'dan eski OptiScaler sürümlerinde veya özel derlemelerde gösterilir; yeni sürümler bunu zaten içerir.</x:String>
+    <x:String x:Key="TxtTooltipNukemFG">DLSS Frame Generation'ı FSR 3 Frame Generation ile değiştiren Nukem modu (dlssg-to-fsr3); böylece DLSS-G içeren oyunlar her GPU'da kare oluşturmayı kullanabilir.&#10;&#10;Yalnızca 0.9'dan eski OptiScaler sürümlerinde veya özel derlemelerde gösterilir; yeni sürümler bunu zaten içerir.</x:String>
 </ResourceDictionary>

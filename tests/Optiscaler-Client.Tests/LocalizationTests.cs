@@ -114,6 +114,96 @@ public class LocalizationTests
         }
     }
 
+    /// <summary>
+    /// Guards both halves of the UI contract: Txt* lookups in XAML/C# must exist in every
+    /// language dictionary, and Br*/Icon.* resource references must exist in a dictionary.
+    /// Language dictionaries come from the test csproj's CopyToOutputDirectory items;
+    /// the source scan walks up from the test assembly to the app project root.
+    /// </summary>
+    [Fact]
+    public void AllReferencedResourceKeysAreDefined()
+    {
+        var definedTextKeys = ReadEntries(EnglishFile)
+            .Select(entry => entry.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var sourceRoot = FindSourceRoot();
+        var dictionaries = new[] { Path.Combine(sourceRoot, "App.axaml") }
+            .Concat(Directory.GetFiles(Path.Combine(sourceRoot, "Styles"), "*.axaml"))
+            .Concat(Directory.GetFiles(Path.Combine(sourceRoot, "Views"), "*.axaml"));
+        var definedResourceKeys = dictionaries
+            .SelectMany(file => ReadEntries(file).Select(entry => entry.Key))
+            .Where(IsResourceKey)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var sourceFiles = Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories)
+            .Where(path => path.EndsWith(".cs", StringComparison.Ordinal) ||
+                           path.EndsWith(".axaml", StringComparison.Ordinal))
+            .Where(path => path.Split(Path.DirectorySeparatorChar).All(part => part is not ("bin" or "obj" or "tests")))
+            .ToArray();
+        Assert.NotEmpty(sourceFiles);
+
+        var missing = new List<string>();
+
+        void Verify(string key, string file)
+        {
+            if (!IsResourceKey(key))
+                return;
+
+            var defined = key.StartsWith("Txt", StringComparison.Ordinal)
+                ? definedTextKeys.Contains(key)
+                : definedResourceKeys.Contains(key);
+
+            if (!defined)
+                missing.Add($"{Path.GetRelativePath(sourceRoot, file)}: {key}");
+        }
+
+        foreach (var file in sourceFiles)
+        {
+            var text = File.ReadAllText(file);
+
+            foreach (Match match in XamlResourcePattern.Matches(text))
+                Verify(match.Groups["key"].Value, file);
+
+            if (file.EndsWith(".cs", StringComparison.Ordinal))
+                foreach (Match match in CodeResourceLookupPattern.Matches(text))
+                    Verify(match.Groups["key"].Value, file);
+        }
+
+        Assert.True(missing.Count == 0,
+            "Referenced resource keys are not defined: " +
+            string.Join(", ", missing.OrderBy(entry => entry, StringComparer.Ordinal)));
+    }
+
+    private static readonly Regex XamlResourcePattern = new(
+        @"\{(?:StaticResource|DynamicResource)\s+(?<key>[A-Za-z_][\w.]*)\s*\}",
+        RegexOptions.Compiled);
+
+    // Localization helpers used in code-behind: FindResource/TryFindResource,
+    // GetResourceString and the short Resource/Res aliases.
+    private static readonly Regex CodeResourceLookupPattern = new(
+        @"\b(?:FindResource|TryFindResource|GetResourceString|Resource|Res)\s*\(\s*""(?<key>Txt[A-Za-z0-9_]+)""",
+        RegexOptions.Compiled);
+
+    private static bool IsResourceKey(string key)
+        => key.StartsWith("Txt", StringComparison.Ordinal) ||
+           key.StartsWith("Br", StringComparison.Ordinal) ||
+           key.StartsWith("Icon.", StringComparison.Ordinal);
+
+    private static string FindSourceRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "OptiscalerClient.csproj")))
+                return directory.FullName;
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException(
+            $"Could not locate OptiscalerClient.csproj above {AppContext.BaseDirectory}.");
+    }
+
     private static string[] Placeholders(string value)
         => Regex.Matches(value, @"\{\d+\}")
             .Select(match => match.Value)
